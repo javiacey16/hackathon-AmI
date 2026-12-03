@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Estación de habitación · Avisos para personas sordas</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>👂 Estación de habitación</h1>
+    <label>Habitación <input id="txtRoom" type="text" size="12" /></label>
+    <div class="pills" aria-live="polite">
+      <span id="pillMic" class="pill off">🎤 micro apagado</span>
+      <span id="pillCam" class="pill off">📷 cámara apagada</span>
+      <span id="pillRelay" class="pill">📡 solo este navegador</span>
+    </div>
+    <div class="grow"></div>
+    <button id="btnStart">▶ Empezar a escuchar</button>
+    <button id="btnPause" class="secondary" disabled>⏸ Pausar (privacidad)</button>
+    <a href="reloj.html" target="_blank">Abrir reloj ⌚</a>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Ahora mismo</h2>
+      <div class="now"><span id="nowIcon">🔇</span><span id="nowLabel">Parado</span></div>
+      <div class="meter" title="Nivel del micrófono"><div id="meterFill"></div></div>
+      <div id="top3" class="top3"></div>
+      <progress id="progress" hidden max="100" value="0"></progress>
+      <p id="status" class="status">Pulsa «Empezar a escuchar». La primera vez descarga CLAP (≈160 MB) y MediaPipe Pose (≈6 MB).</p>
+      <div class="form-row">
+        <button id="btnTestSound" class="secondary small">Simular timbre</button>
+        <button id="btnTestCall" class="secondary small">Simular llamada</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Cámara: ¿alguien levanta la mano derecha?</h2>
+      <div id="camBox" class="cam">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <span id="camBadge" class="badge">Cámara apagada</span>
+      </div>
+      <label class="hint"><input id="chkPreview" type="checkbox" checked /> Mostrar la imagen (si no, solo el esqueleto)</label>
+    </section>
+
+    <section class="panel wide">
+      <h2>Sonidos que conozco</h2>
+      <p class="hint">
+        Sin ejemplos, el sonido se reconoce por su descripción en inglés (zero-shot).
+        Con 3 ejemplos grabados <strong>de tu propio aparato</strong> se reconoce comparando con ellos (few-shot), que es mucho más fiable.
+        Los sonidos «de fondo» sirven para que el sistema sepa cuándo <em>no</em> avisar.
+      </p>
+      <table>
+        <thead><tr><th></th><th>Sonido</th><th>Descripción (inglés)</th><th>Tipo</th><th>Avisar</th><th>Ejemplos</th><th></th></tr></thead>
+        <tbody id="tblSounds"></tbody>
+      </table>
+      <div class="form-row">
+        <strong>Añadir sonido nuevo:</strong>
+        <select id="selNewIcon" aria-label="Icono">
+          <option>📟</option><option>🔔</option><option>⏰</option><option>🔥</option><option>🚪</option><option>📱</option>
+          <option>👶</option><option>🐕</option><option>🫖</option><option>🧺</option><option>🍽️</option><option>💧</option><option>🔊</option>
+        </select>
+        <input id="txtNewName" type="text" placeholder="Nombre (p. ej. Mi microondas)" />
+        <input id="txtNewPrompt" type="text" placeholder="Descripción en inglés (opcional)" />
+        <select id="selNewUrgency" aria-label="Tipo">
+          <option value="aviso">Aviso</option><option value="urgente">Urgente</option><option value="fondo">Fondo (no avisar)</option>
+        </select>
+        <button id="btnAddSound">Añadir y grabar 3 ejemplos</button>
+      </div>
+      <div class="form-row">
+        <button id="btnExport" class="secondary small">Exportar sonidos (JSON)</button>
+        <label class="secondary small">Importar <input id="fileImport" type="file" accept=".json" /></label>
+        <input id="fileExample" type="file" accept="audio/*" hidden />
+        <button id="btnReset" class="secondary small">Restaurar sonidos por defecto</button>
+      </div>
+      <p class="hint">Se guardan solo los <em>embeddings</em> (512 números por ejemplo), nunca el audio.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Ajustes de detección</h2>
+      <div class="settings">
+        <label for="rngGate">Puerta de silencio (dBFS)</label><input id="rngGate" type="range" min="-80" max="-20" step="1" /><output id="outGate"></output>
+        <label for="rngFew">Umbral few-shot (coseno)</label><input id="rngFew" type="range" min="0.5" max="0.98" step="0.01" /><output id="outFew"></output>
+        <label for="rngZero">Umbral zero-shot (prob.)</label><input id="rngZero" type="range" min="0.2" max="0.95" step="0.01" /><output id="outZero"></output>
+        <label for="rngHold">Detecciones seguidas</label><input id="rngHold" type="range" min="1" max="4" step="1" /><output id="outHold"></output>
+        <label for="rngCooldown">Silencio tras avisar (s)</label><input id="rngCooldown" type="range" min="3" max="60" step="1" /><output id="outCooldown"></output>
+        <label for="rngRaise">Mano levantada durante (ms)</label><input id="rngRaise" type="range" min="300" max="3000" step="100" /><output id="outRaise"></output>
+      </div>
+      <p class="hint">«Detecciones seguidas» es la histéresis: el aviso solo sale si el mismo sonido se reconoce N segundos seguidos. Evita avisar de todo.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Registro</h2>
+      <ul id="log" class="log"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="estacion.js"></script>
+</body>
+</html>
