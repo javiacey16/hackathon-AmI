@@ -18,10 +18,25 @@
     <div class="grow"></div>
     <button id="btnStart">▶ Empezar a escuchar</button>
     <button id="btnPause" class="secondary" disabled>⏸ Pausar (privacidad)</button>
-    <a href="reloj.html" target="_blank">Abrir reloj ⌚</a>
+    <a href="reloj.html" target="_blank">Abrir el reloj en otra ventana ↗</a>
   </header>
 
   <main>
+    <section class="panel cam-panel">
+      <h2>Cámara: ¿alguien levanta la mano derecha?</h2>
+      <div id="camBox" class="cam">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <span id="camBadge" class="badge">Cámara apagada</span>
+      </div>
+      <label class="hint"><input id="chkPreview" type="checkbox" checked /> Mostrar la imagen (si no, solo el esqueleto)</label>
+    </section>
+
+    <section class="panel watch-panel">
+      <h2>⌚ Reloj de la persona</h2>
+      <iframe id="watchFrame" src="reloj.html?embed=1" title="Reloj: avisos que recibe la persona" allow="vibrate; notifications"></iframe>
+    </section>
+
     <section class="panel">
       <h2>Ahora mismo</h2>
       <div class="now"><span id="nowIcon">🔇</span><span id="nowLabel">Parado</span></div>
@@ -33,16 +48,6 @@
         <button id="btnTestSound" class="secondary small">Simular timbre</button>
         <button id="btnTestCall" class="secondary small">Simular llamada</button>
       </div>
-    </section>
-
-    <section class="panel">
-      <h2>Cámara: ¿alguien levanta la mano derecha?</h2>
-      <div id="camBox" class="cam">
-        <video id="video" playsinline muted></video>
-        <canvas id="overlay"></canvas>
-        <span id="camBadge" class="badge">Cámara apagada</span>
-      </div>
-      <label class="hint"><input id="chkPreview" type="checkbox" checked /> Mostrar la imagen (si no, solo el esqueleto)</label>
     </section>
 
     <section class="panel wide">

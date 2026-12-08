@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#000000" />
   <title>Reloj · Avisos</title>
+  <script>
+    // ?embed=1: el reloj va dentro de un panel de la estación (index.html)
+    if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");
+  </script>
   <style>
+    html.embed body { background: transparent; min-height: 0; padding: 0.25rem 0; gap: 0.75rem; }
+    html.embed .watch { width: min(300px, 92%); }
+    html.embed .note { font-size: 0.8rem; }
+    html.embed .a-buttons button { font-size: 0.9rem; padding: 0.5rem 0.75rem; }
+    html.embed ul { width: 100%; max-height: 170px; overflow: auto; }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh; background: #1f2937; color: #fff;
@@ -40,7 +49,7 @@
     .a-room { font-size: 1.1rem; color: #d1d5db; margin-top: 0.2rem; }
     .a-conf { font-size: 0.95rem; margin-top: 0.35rem; color: #d1d5db; }
     .a-buttons { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
-    .a-buttons button { font: inherit; font-size: 1rem; font-weight: 700; border: 0; border-radius: 999px; padding: 0.55rem 0.9rem; cursor: pointer; }
+    .a-buttons button { white-space: nowrap; font: inherit; font-size: 1rem; font-weight: 700; border: 0; border-radius: 999px; padding: 0.55rem 0.9rem; cursor: pointer; }
     .ok-btn { background: #22c55e; color: #000; }
     .no-btn { background: #4b5563; color: #fff; }
     .hidden { display: none !important; }
