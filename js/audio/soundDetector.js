@@ -13,13 +13,14 @@ export const CLASS_NAMES = {
   bg_kitchen: "Fondo · ruidos de casa", bg_text: "Fondo (texto)",
 };
 const STORE_KEY = "diego-prototypes";
+const PREPROCESS = "rms-normalized"; // los ejemplos se graban con la misma normalización que el bucle
 const RANK = { baja: 0, media: 1, alta: 2 };
 const UP = { baja: "media", media: "alta", alta: "alta" };
 
 const st = {
   worker: null, ready: false, busy: false, recording: false, timer: null,
   examples: Object.fromEntries(ALL_CLASSES.map((c) => [c, []])),
-  protos: {}, textProtos: {},
+  protos: {}, textProtos: {}, textBg: [], device: "wasm", badEmbeds: 0,
   occ: null, smokeLow: 0, lastMs: 0,
 };
 
@@ -74,12 +75,17 @@ export function toJson() {
     model: CONFIG.clap.modelId,
     created: new Date().toISOString(),
     note: "Solo embeddings de CLAP (512 por ejemplo). No contiene audio.",
+    preprocess: PREPROCESS,
     classes: Object.fromEntries(ALL_CLASSES.map((c) => [c, st.examples[c].map((e) => Array.from(e, (x) => Math.round(x * 1e5) / 1e5))])),
   };
 }
 
 export function fromJson(data) {
   if (!data?.classes) throw new Error("Falta «classes»");
+  const n = Object.values(data.classes).reduce((a, l) => a + (l?.length ?? 0), 0);
+  if (n && data.preprocess !== PREPROCESS) {
+    console.warn("CLAP: estos ejemplos se grabaron sin normalizar el volumen; conviene volver a grabarlos (panel D).");
+  }
   for (const c of ALL_CLASSES) st.examples[c] = (data.classes[c] ?? []).map((e) => Float32Array.from(e));
   recomputePrototypes();
   save();
@@ -103,11 +109,10 @@ async function loadPrototypes() {
 // ---------- Respaldo zero-shot: embedding de texto por clase ----------
 async function loadTextPrototypes() {
   const tpl = CONFIG.clap.zeroShot.template;
-  const groups = { ...Object.fromEntries(TARGETS.map((c) => [c, CONFIG.clap.labels[c]])), bg_text: CONFIG.clap.labels.BACKGROUND };
-  for (const [cls, labels] of Object.entries(groups)) {
-    const { embeds } = await call("text", { texts: labels.map((l) => tpl.replace("{}", l)) });
-    st.textProtos[cls] = meanNormalized(embeds);
-  }
+  const embedTexts = async (labels) => (await call("text", { texts: labels.map((l) => tpl.replace("{}", l)) })).embeds;
+  for (const cls of TARGETS) st.textProtos[cls] = meanNormalized(await embedTexts(CONFIG.clap.labels[cls]));
+  // El fondo es heterogéneo (voces, TV, silencio…): se guarda cada etiqueta y se puntúa con la mejor
+  st.textBg = await embedTexts(CONFIG.clap.labels.BACKGROUND);
 }
 
 // ---------- Carga ----------
@@ -125,10 +130,25 @@ export async function init() {
     createWorker(); // en Transformers.js 4.3.2 el mismo worker no recarga bien
     info = await call("load", { device: "wasm" });
   }
+  st.device = info.device;
   await loadTextPrototypes();
   st.ready = true;
   bus.emit("model:status", { model: "clap", status: "ready", device: `${info.device} ${info.dtype}` });
   st.timer = setInterval(tick, CONFIG.clap.hopMs);
+}
+
+// Si la GPU devuelve embeddings con NaN (fp16 en algunas tarjetas), se recarga CLAP en CPU
+async function fallbackToWasm() {
+  st.ready = false;
+  console.warn("CLAP: embeddings no válidos en WebGPU; recargo en WASM (CPU)");
+  bus.emit("model:status", { model: "clap", status: "loading", progress: 0 });
+  createWorker();
+  const info = await call("load", { device: "wasm" });
+  st.device = info.device;
+  await loadTextPrototypes();
+  st.badEmbeds = 0;
+  st.ready = true;
+  bus.emit("model:status", { model: "clap", status: "ready", device: `${info.device} ${info.dtype}` });
 }
 
 // ---------- Clasificación de una ventana (8.1) ----------
@@ -144,6 +164,21 @@ function windowDecision(sims, thetaOf, source) {
   return { cls: top.cls, conf: "media", s: top.s, m, source }; // zero-shot nunca pasa de media
 }
 
+// Zero-shot (audio-texto). Las similitudes son bajas (0,2-0,5) y los pitidos se parecen entre sí, así que
+// primero se exige superar al fondo y luego se mira el margen con la segunda clase para la confianza.
+function zeroDecision(zero) {
+  const Z = CONFIG.clap.zeroShot;
+  const bg = zero.find((r) => r.cls === "bg_text");
+  const [top, second] = zero.filter((r) => r.cls !== "bg_text");
+  if (!top) return null;
+  if (bg && bg.s >= top.s) return { background: true, cls: "bg_text", s: bg.s };
+  const mBg = top.s - (bg?.s ?? -1);
+  const m = top.s - (second?.s ?? -1);
+  if (top.s < Z.theta - CONFIG.clap.lowBand || mBg < Z.bgMargin) return null;
+  if (top.s < Z.theta || m < Z.minMargin || mBg < Z.mediumBgMargin) return { cls: top.cls, conf: "baja", s: top.s, m, source: "zero" };
+  return { cls: top.cls, conf: "media", s: top.s, m, source: "zero" }; // zero-shot nunca pasa de media
+}
+
 export function classify(e) {
   const rank = (pool, protos, thetaOf) => pool.map((cls) => ({ cls, s: dot(e, protos[cls]), theta: thetaOf(cls) })).sort((a, b) => b.s - a.s);
   const fewTheta = (c) => CONFIG.clap.theta[c] ?? CONFIG.clap.theta.DOORBELL;
@@ -152,22 +187,49 @@ export function classify(e) {
   // Few-shot con las clases (y fondos) que tienen ejemplos grabados
   const few = rank(ALL_CLASSES.filter((c) => st.protos[c]), st.protos, fewTheta);
   const fewRes = few.length ? windowDecision(few, fewTheta, "few") : null;
-  if (fewRes) return { res: fewRes.background ? null : fewRes, bg: fewRes.background ? fewRes.cls : null, few, zero: [] };
+  if (fewRes && !fewRes.background) return { res: fewRes, bg: null, few, zero: [] };
 
-  // Respaldo zero-shot para las clases sin ejemplos (audio-texto, umbral propio)
+  // Respaldo zero-shot para las clases SIN ejemplos. Antes, si había fondos grabados, el fondo few-shot
+  // ganaba siempre y las clases sin calibrar (p. ej. el humo) no se llegaban a mirar nunca.
   const zeroPool = TARGETS.filter((c) => !st.protos[c] && st.textProtos[c]);
-  if (!zeroPool.length) return { res: null, bg: null, few, zero: [] };
-  const zero = rank([...zeroPool, "bg_text"], st.textProtos, zeroTheta);
-  const zeroRes = windowDecision(zero, zeroTheta, "zero");
+  let zero = [];
+  let zeroRes = null;
+  if (zeroPool.length) {
+    zero = rank(zeroPool, st.textProtos, zeroTheta);
+    if (st.textBg.length) zero.push({ cls: "bg_text", s: Math.max(...st.textBg.map((b) => dot(e, b))), theta: zeroTheta() });
+    zero.sort((a, b) => b.s - a.s);
+    zeroRes = zeroDecision(zero);
+  }
+  if (fewRes?.background) {
+    // Un fondo grabado solo cede ante un zero-shot claro (confianza media)
+    if (zeroRes && !zeroRes.background && zeroRes.conf === "media") return { res: zeroRes, bg: null, few, zero };
+    return { res: null, bg: fewRes.cls, few, zero };
+  }
   return { res: zeroRes?.background ? null : zeroRes, bg: zeroRes?.background ? zeroRes.cls : null, few, zero };
 }
 
 // ---------- Embedding de un clip a la frecuencia nativa ----------
+// Lleva la ventana a un volumen de referencia (RMS objetivo, ganancia máxima y sin recortar picos)
+export function normalizeLevel(samples) {
+  const { targetDbfs, maxGainDb } = CONFIG.clap.normalize;
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  if (!peak) return samples;
+  const gain = Math.min(10 ** ((targetDbfs - mic.dbfs(samples)) / 20), 10 ** (maxGainDb / 20), 0.99 / peak);
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = samples[i] * gain;
+  return out;
+}
+
+const finite = (v) => v?.length > 0 && v.every(Number.isFinite);
+
 export async function embedNative(samples) {
-  const clip = await resampleOffline(samples, mic.sampleRate(), CONFIG.clap.sampleRate);
+  const clip = await resampleOffline(normalizeLevel(samples), mic.sampleRate(), CONFIG.clap.sampleRate);
   const t0 = performance.now();
   const { embed } = await call("audio", { audio: clip }, [clip.buffer]);
   st.lastMs = performance.now() - t0;
+  if (!finite(embed)) throw Object.assign(new Error("CLAP devolvió un embedding no válido (NaN)"), { invalid: true });
+  st.badEmbeds = 0;
   return embed;
 }
 
@@ -194,6 +256,9 @@ async function tick() {
     handleWindow(res, t);
   } catch (err) {
     console.error("CLAP:", err);
+    if (err.invalid && ++st.badEmbeds >= 3 && st.device === "webgpu") {
+      fallbackToWasm().catch((e) => { console.error("CLAP:", e); bus.emit("model:status", { model: "clap", status: "error" }); });
+    }
   } finally {
     st.busy = false;
   }

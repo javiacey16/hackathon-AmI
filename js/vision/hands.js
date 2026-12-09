@@ -3,7 +3,7 @@ import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@m
 import { CONFIG } from "../config.js";
 import { bus, detection, now } from "../core/bus.js";
 import { HoldDetector } from "./holdDetector.js";
-import { measure, isScissorsVertical, isOpenPalmRaised, palmWithMargin } from "./gestures.js";
+import { measure, isScissorsVertical, palmCheck, palmWithMargin } from "./gestures.js";
 
 const CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -12,7 +12,7 @@ const CONNECTIONS = [
 
 const st = {
   video: null, canvas: null, landmarker: null, stream: null, lastVideoTime: -1,
-  scissorsActive: false, palmFrames: 0, palmGoodFrames: 0,
+  scissorsActive: false, palmActive: false, palmFrames: 0, palmGoodFrames: 0,
   fps: 0, frames: 0, fpsT: 0, inferMs: 0,
 };
 const scissorsHold = new HoldDetector(CONFIG.scissors);
@@ -68,13 +68,14 @@ function loop() {
     const m = measure(W, Lpx, CONFIG);
     const scissors = isScissorsVertical(W, Lpx, st.scissorsActive, CONFIG, m);
     // La tijera tiene prioridad: son excluyentes por el estado del anular y el meñique
-    const palm = !scissors && isOpenPalmRaised(W, Lnorm, Lpx, CONFIG, m, cat?.categoryName);
-    return { Lnorm, Lpx, m, scissors, palm, handedness: cat?.categoryName ?? "?", handScore: cat?.score ?? 0 };
+    const pc = scissors ? { ok: false, why: "es una tijera" } : palmCheck(W, Lnorm, m, CONFIG, st.palmActive, cat?.categoryName);
+    return { Lnorm, Lpx, m, scissors, palm: pc.ok, palmWhy: pc.why, handedness: cat?.categoryName ?? "?", handScore: cat?.score ?? 0 };
   });
 
   const scissorsAny = hands.some((x) => x.scissors);
   const palmAny = hands.some((x) => x.palm);
   st.scissorsActive = scissorsAny;
+  st.palmActive = palmAny;
 
   // ---- Tijera → modo privacidad ----
   const sc = scissorsHold.update(scissorsAny, t);
@@ -103,8 +104,9 @@ function loop() {
     const left = Math.max(scissorsHold.cooldownLeft(t), palmHold.cooldownLeft(t));
     gesture = { gesture: "none", progress: 0, state: "COOLDOWN", text: `En espera ${Math.ceil(left / 1000)} s` };
   } else if (!hands.length) gesture.text = "Ninguno (sin manos a la vista)";
+  else gesture.text = `Mano vista · para llamar: ${hands[0].palmWhy}`; // qué le falta para ser una palma
   bus.emit("gesture:progress", gesture);
-  bus.emit("debug:hands", { fps: st.fps, inferMs: st.inferMs, hands: hands.map(({ m, handedness, handScore, scissors, palm }) => ({ m, handedness, handScore, scissors, palm })) });
+  bus.emit("debug:hands", { fps: st.fps, inferMs: st.inferMs, hands: hands.map(({ m, handedness, handScore, scissors, palm, palmWhy }) => ({ m, handedness, handScore, scissors, palm, palmWhy })) });
 
   draw(hands, gesture, w, h);
 }

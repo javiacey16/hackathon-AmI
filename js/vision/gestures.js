@@ -8,10 +8,14 @@ export function fingerState(W, [mcp, pip, tip], cfg) {
   const ang = angleBetween(W[mcp], W[pip], W[tip]);
   const dTip = dist(W[0], W[tip]);
   const dPip = dist(W[0], W[pip]);
-  if (ang >= cfg.extendedAngleDeg && dTip > dPip * cfg.tipPipRatio) return { s: "ext", ang };
-  if (ang <= cfg.foldedAngleDeg || dTip < dPip) return { s: "fold", ang };
-  return { s: "mid", ang };
+  const ratio = dTip / (dPip || 1);
+  if (ang >= cfg.extendedAngleDeg && ratio > cfg.tipPipRatio) return { s: "ext", ang, ratio };
+  if (ang <= cfg.foldedAngleDeg || ratio < 1) return { s: "fold", ang, ratio };
+  return { s: "mid", ang, ratio };
 }
+
+const PALM_FINGERS = ["index", "middle", "ring", "pinky"];
+const FINGER_ES = { index: "índice", middle: "corazón", ring: "anular", pinky: "meñique" };
 
 // Medidas de una mano (para el panel D y para la confianza de la palma)
 export function measure(W, Lpx, C) {
@@ -34,22 +38,34 @@ export function isScissorsVertical(W, Lpx, wasActive, C, m = measure(W, Lpx, C))
   return m.handUpDeg <= limit && m.fingersUpDeg <= C.scissors.fingersVerticalDeg;
 }
 
-export function isOpenPalmRaised(W, Lnorm, Lpx, C, m = measure(W, Lpx, C), handedness = "Right") {
-  if (!["index", "middle", "ring", "pinky"].every((k) => m.fingers[k].s === "ext")) return false;
-  if (m.thumbRatio < C.palm.thumbOpenRatio) return false;
-  if (m.handUpDeg > C.palm.verticalDeg) return false;
-  if (Lnorm[0].y > C.palm.maxWristY) return false;
-  if (C.palm.requireFacing) {
+// Palma abierta levantada. Devuelve { ok, why }: «why» explica qué criterio falla (se muestra en la
+// interfaz y en el panel D, para que quien prueba sepa qué corregir en vez de ver solo «Ninguno»).
+// wasActive = la palma ya se estaba manteniendo → umbrales de salida, más tolerantes (histéresis).
+export function palmCheck(W, Lnorm, m, C, wasActive = false, handedness = "Right") {
+  const P = C.palm;
+  const minAng = wasActive ? P.fingerAngleExitDeg : P.fingerAngleDeg;
+  const folded = PALM_FINGERS.filter((k) => m.fingers[k].s === "fold");
+  if (folded.length) return { ok: false, why: `dedo doblado (${folded.map((k) => FINGER_ES[k]).join(", ")})` };
+  const straight = PALM_FINGERS.filter((k) => m.fingers[k].ang >= minAng && m.fingers[k].ratio >= P.tipPipRatio).length;
+  if (straight < P.minExtended) return { ok: false, why: `abre más los dedos (${straight}/4 estirados)` };
+  if (m.thumbRatio < P.thumbOpenRatio) return { ok: false, why: "separa el pulgar" };
+  const maxTilt = wasActive ? P.verticalExitDeg : P.verticalDeg;
+  if (m.handUpDeg > maxTilt) return { ok: false, why: Number.isFinite(m.handUpDeg) ? `mano inclinada ${Math.round(m.handUpDeg)}° (máx. ${maxTilt}°)` : "dedos hacia abajo" };
+  if (Lnorm[0].y > P.maxWristY) return { ok: false, why: "sube la mano" };
+  if (P.requireFacing) {
     // Normal de la palma; el signo depende de la mano. Calibrar con el panel D antes de activarlo.
     const n = cross(sub(W[5], W[0]), sub(W[17], W[0]));
     const facing = handedness === "Right" ? n.z < 0 : n.z > 0;
-    if (!facing) return false;
+    if (!facing) return { ok: false, why: "gira la palma hacia la cámara" };
   }
-  return true;
+  return { ok: true, why: "" };
 }
+
+export const isOpenPalmRaised = (W, Lnorm, Lpx, C, m = measure(W, Lpx, C), handedness = "Right", wasActive = false) =>
+  palmCheck(W, Lnorm, m, C, wasActive, handedness).ok;
 
 // Palma «con margen» para la confianza alta (8.3)
 export function palmWithMargin(m, C) {
   const need = C.fingers.extendedAngleDeg + C.palm.highConfAngleMargin;
-  return ["index", "middle", "ring", "pinky"].every((k) => m.fingers[k].ang >= need);
+  return PALM_FINGERS.every((k) => m.fingers[k].ang >= need);
 }

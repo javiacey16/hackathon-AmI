@@ -2,8 +2,8 @@
 // Van juntos a propósito: con tres runtimes de ONNX en tres workers (CLAP, VAD y Whisper) la pestaña
 // se cuelga al terminar de cargar el tercero. Con dos (CLAP | voz) funciona.
 //
-// VAD    · Entrada: config · frame (512 muestras, 16 kHz) · flush
-//          Salida:  ready · error · prob {p, speaking} · speech-start · speech-end {audio, voicedMs, durationMs} · misfire
+// VAD    · Entrada: config · frame {frame (512 muestras, 16 kHz), idx} · flush
+//          Salida:  ready · error · prob {p, speaking} · speech-start · speech-end {audio, voicedMs, durationMs, startIdx, endIdx} · misfire
 // Whisper· Entrada: asr-load {device, modelId, dtype} · transcribe {id, audio (16 kHz), language}
 //          Salida:  asr-progress · asr-ready {device, ms} · asr-result {id, text, ms} · asr-error
 
@@ -47,7 +47,7 @@ async function transcribe({ id, audio, language }) {
 }
 
 const sr = new Tensor("int64", [BigInt(16000)], []);
-let state, context, speaking, segment, preRoll, voiced, silence;
+let state, context, speaking, segment, preRoll, preRollIdx, startIdx, voiced, silence;
 
 function reset() {
   state = new Tensor("float32", new Float32Array(2 * 128), [2, 1, 128]);
@@ -55,6 +55,8 @@ function reset() {
   speaking = false;
   segment = [];
   preRoll = [];
+  preRollIdx = [];
+  startIdx = 0;
   voiced = 0;
   silence = 0;
 }
@@ -81,27 +83,33 @@ function endSpeech() {
   const voicedMs = voiced * frameMs();
   if (voicedMs >= C.minSpeechMs) {
     const audio = join(segment);
-    self.postMessage({ type: "speech-end", audio, voicedMs, durationMs: segment.length * frameMs() }, [audio.buffer]);
+    self.postMessage({ type: "speech-end", audio, voicedMs, durationMs: segment.length * frameMs(),
+      startIdx, endIdx: startIdx + segment.length }, [audio.buffer]);
   } else {
     self.postMessage({ type: "misfire", voicedMs });
   }
   speaking = false;
   segment = [];
   preRoll = [];
+  preRollIdx = [];
 }
 
-async function onFrame(frame) {
+async function onFrame(frame, idx) {
   const p = await probability(frame);
   if (!speaking) {
     if (p >= C.startProb) {
       speaking = true;
       segment = [...preRoll, frame];
+      startIdx = preRollIdx.length ? preRollIdx[0] : idx;
       voiced = 1;
       silence = 0;
       self.postMessage({ type: "speech-start" });
     } else {
+      // Si se saltaron tramas (worker ocupado no; privacidad sí, pero esa hace flush) el pre-roll se rehace
+      if (preRollIdx.length && preRollIdx[preRollIdx.length - 1] !== idx - 1) { preRoll = []; preRollIdx = []; }
       preRoll.push(frame);
-      if (preRoll.length > frames(C.prerollMs)) preRoll.shift();
+      preRollIdx.push(idx);
+      if (preRoll.length > frames(C.prerollMs)) { preRoll.shift(); preRollIdx.shift(); }
     }
   } else {
     segment.push(frame);
@@ -119,7 +127,7 @@ self.onmessage = ({ data }) => {
   if (data.type === "transcribe") return void transcribe(data).catch((e) => self.postMessage({ type: "asr-error", id: data.id, message: e?.message ?? String(e) }));
   chain = chain
     .then(() => {
-      if (data.type === "frame") return onFrame(data.frame);
+      if (data.type === "frame") return onFrame(data.frame, data.idx);
       if (data.type === "config") { C = { ...C, ...data.config }; reset(); }
       if (data.type === "flush") reset(); // privacidad: se descarta lo que hubiera a medias
     })

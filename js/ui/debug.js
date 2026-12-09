@@ -51,7 +51,7 @@ function renderHands({ fps, inferMs, hands }) {
     const deg = (x) => (Number.isFinite(x) ? `${Math.round(x)}°` : "↓");
     return `<div><b>Mano ${i + 1}</b> ${h.handedness} (${h.handScore.toFixed(2)}) ${h.scissors ? "✌️ TIJERA" : h.palm ? "✋ PALMA" : ""}<br>
       PIP ${["index", "middle", "ring", "pinky"].map(ang).join(" ")}<br>
-      vertical mano ${deg(h.m.handUpDeg)} · dedos ${deg(h.m.fingersUpDeg)} · separación ${Math.round(h.m.spreadDeg)}° · pulgar ${h.m.thumbRatio.toFixed(2)}</div>`;
+      vertical mano ${deg(h.m.handUpDeg)} · dedos ${deg(h.m.fingersUpDeg)} · separación ${Math.round(h.m.spreadDeg)}° · pulgar ${h.m.thumbRatio.toFixed(2)}${h.palm || h.scissors ? "" : `<br>palma: ${esc(h.palmWhy)}`}</div>`;
   }).join("<hr>") : "Sin manos";
   renderTimes();
 }

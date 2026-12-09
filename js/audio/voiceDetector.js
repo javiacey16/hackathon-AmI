@@ -99,13 +99,15 @@ function onVadMessage(data) {
   if (data.type === "speech-end") onSpeechEnd(data);
 }
 
-async function onSpeechEnd({ durationMs }) {
+async function onSpeechEnd({ durationMs, startIdx, endIdx, audio: vadAudio }) {
   if (!st.asrReady) { voiceState("Voz detectada · Whisper aún cargando"); return; }
   const t = now();
   voiceState("Voz detectada · buscando la frase…");
-  // Para Whisper se remuestrea el segmento completo desde el búfer nativo, con mejor calidad
-  const seconds = Math.min(4.9, durationMs / 1000 + 0.1);
-  const audio = await resampleOffline(mic.lastSeconds(seconds), mic.sampleRate(), 16000);
+  // Para Whisper se remuestrea el segmento desde el búfer nativo (mejor calidad), localizado por su número
+  // de trama. Antes se cogían «los últimos N segundos», pero Whisper comparte worker con el VAD y lo bloquea
+  // mientras transcribe: el aviso llegaba tarde y se perdía el principio («Oye…»).
+  const native = mic.framesToNative(startIdx, endIdx, 0.15);
+  const audio = native ? await resampleOffline(native, mic.sampleRate(), 16000) : vadAudio;
   transcribe({ audio, t, durationMs });
 }
 
@@ -116,7 +118,7 @@ export async function init() {
   st.w.postMessage({ type: "config", config: CONFIG.vad });
 
   // El VAD no se ejecuta en modo privacidad (11.1)
-  mic.onFrame16k((frame) => { if (active()) st.w.postMessage({ type: "frame", frame }); });
+  mic.onFrame16k((frame, idx) => { if (active()) st.w.postMessage({ type: "frame", frame, idx }); });
   const reset = () => { st.w.postMessage({ type: "flush" }); st.pending = null; voiceState(idleState()); };
   bus.on("privacy:changed", reset);
   bus.on("prefs:changed", reset);

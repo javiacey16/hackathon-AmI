@@ -4,7 +4,10 @@ import { CONFIG } from "../config.js";
 import { bus } from "../core/bus.js";
 import { StreamDownsampler } from "./resample.js";
 
-const mic = { ctx: null, stream: null, ring: null, ringPos: 0, dbfs: -100, downsampler: null };
+const RING_SECONDS = 8;
+// total = muestras nativas escritas desde el inicio; frameNo = tramas de 16 kHz emitidas desde el inicio.
+// Con ellos se localiza un segmento de voz en el búfer aunque el aviso del VAD llegue con retraso.
+const mic = { ctx: null, stream: null, ring: null, ringPos: 0, total: 0, frameNo: 0, dbfs: -100, downsampler: null };
 const frameListeners = new Set();
 const chunkListeners = new Set();
 
@@ -40,7 +43,7 @@ export async function startMic() {
   mute.gain.value = 0; // procesa sin sonar: el sistema no se escucha a sí mismo
   source.connect(node).connect(mute).connect(mic.ctx.destination);
 
-  mic.ring = new Float32Array(mic.ctx.sampleRate * 5);
+  mic.ring = new Float32Array(mic.ctx.sampleRate * RING_SECONDS);
   mic.downsampler = new StreamDownsampler(mic.ctx.sampleRate, CONFIG.vad.sampleRate, CONFIG.vad.frameSamples);
 
   node.port.onmessage = ({ data }) => {
@@ -48,12 +51,14 @@ export async function startMic() {
       mic.ring[mic.ringPos] = data[i];
       mic.ringPos = (mic.ringPos + 1) % mic.ring.length;
     }
+    mic.total += data.length;
     mic.dbfs = dbfs(data);
     bus.emit("perception:audio", { dbfs: mic.dbfs });
     for (const fn of chunkListeners) fn(data);
-    if (frameListeners.size) {
-      const frames = mic.downsampler.push(data);
-      for (const f of frames) for (const fn of frameListeners) fn(f);
+    // Siempre se remuestrea (es barato) para que el número de trama corresponda a una posición fija del flujo
+    for (const f of mic.downsampler.push(data)) {
+      const idx = mic.frameNo++;
+      for (const fn of frameListeners) fn(f, idx);
     }
   };
   return { sampleRate: mic.ctx.sampleRate };
@@ -78,7 +83,21 @@ export function lastSeconds(seconds) {
   return out;
 }
 
-// Tramas de 512 muestras a 16 kHz (VAD)
+// Muestras nativas de las tramas de 16 kHz [startFrame, endFrame), con un margen en segundos.
+// Devuelve null si ese tramo ya no está en el búfer circular.
+export function framesToNative(startFrame, endFrame, marginS = 0) {
+  const step = (mic.downsampler.step * CONFIG.vad.frameSamples);
+  const m = Math.round(marginS * mic.ctx.sampleRate);
+  const a = Math.max(0, Math.floor(startFrame * step) - m);
+  const b = Math.min(mic.total, Math.ceil(endFrame * step) + m);
+  if (b <= a || a < mic.total - mic.ring.length) return null;
+  const out = new Float32Array(b - a);
+  const base = mic.ringPos - (mic.total - a); // posición de «a» en el anillo (puede ser negativa)
+  for (let i = 0; i < out.length; i++) out[i] = mic.ring[(((base + i) % mic.ring.length) + mic.ring.length) % mic.ring.length];
+  return out;
+}
+
+// Tramas de 512 muestras a 16 kHz (VAD): fn(frame, índice)
 export function onFrame16k(fn) { frameListeners.add(fn); return () => frameListeners.delete(fn); }
 // Bloques crudos a la frecuencia nativa
 export function onChunk(fn) { chunkListeners.add(fn); return () => chunkListeners.delete(fn); }
