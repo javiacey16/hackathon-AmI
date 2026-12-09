@@ -15,10 +15,24 @@ export function dbfs(samples) {
 }
 
 export async function startMic() {
-  mic.stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-  });
+  // El AudioContext se crea YA, dentro del clic en «Iniciar». Si se crea después de esperar el permiso
+  // del micrófono, Chrome puede dejarlo suspendido (sin gesto del usuario) y no llega ningún audio.
   mic.ctx = new AudioContext();
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (err) {
+    mic.ctx.close();
+    mic.ctx = null;
+    throw err;
+  }
+  await resumeAudio();
+  // Por si aun así sigue suspendido: se reanuda con el siguiente clic o tecla
+  const kick = () => { resumeAudio(); if (mic.ctx?.state === "running") { removeEventListener("pointerdown", kick); removeEventListener("keydown", kick); } };
+  addEventListener("pointerdown", kick);
+  addEventListener("keydown", kick);
+  mic.ctx.onstatechange = () => bus.emit("mic:state", { state: mic.ctx.state });
   await mic.ctx.audioWorklet.addModule(new URL("./recorder.worklet.js", import.meta.url));
   const source = mic.ctx.createMediaStreamSource(mic.stream);
   const node = new AudioWorkletNode(mic.ctx, "recorder");
@@ -43,6 +57,12 @@ export async function startMic() {
     }
   };
   return { sampleRate: mic.ctx.sampleRate };
+}
+
+async function resumeAudio() {
+  if (mic.ctx && mic.ctx.state !== "running") {
+    try { await Promise.race([mic.ctx.resume(), new Promise((r) => setTimeout(r, 1000))]); } catch {}
+  }
 }
 
 export const sampleRate = () => mic.ctx?.sampleRate ?? 48000;

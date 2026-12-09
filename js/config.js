@@ -29,6 +29,7 @@ export const CONFIG = {
   },
   clap: {
     modelId: "Xenova/clap-htsat-unfused",
+    device: "auto",          // "auto" = WebGPU si existe; "wasm" = CPU
     sampleRate: 48000,
     windowMs: 2000,
     hopMs: 1000,
@@ -53,6 +54,9 @@ export const CONFIG = {
   asr: {
     modelId: "onnx-community/whisper-base",
     dtype: { encoder_model: "fp32", decoder_model_merged: "q4" },
+    // WASM (CPU): con CLAP y Whisper a la vez en WebGPU la pestaña se queda sin memoria de GPU y se cae.
+    // CLAP (sonidos, humo) se queda la GPU; Whisper solo trabaja cuando alguien habla.
+    device: "wasm",
     language: "spanish",
     highRegex: /\b(hey|ey|hei|oye|oie|eh)\s+diego\b/,
     mediumRegex: /\bdiego\b/,

@@ -114,7 +114,7 @@ async function loadTextPrototypes() {
 export async function init() {
   bus.emit("model:status", { model: "clap", status: "loading", progress: 0 });
   await loadPrototypes();
-  const device = "gpu" in navigator ? "webgpu" : "wasm";
+  const device = CONFIG.clap.device !== "wasm" && "gpu" in navigator ? "webgpu" : "wasm";
   createWorker();
   let info;
   try {

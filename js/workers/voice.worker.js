@@ -1,10 +1,13 @@
-// workers/vad.worker.js · Silero VAD con Transformers.js (sección 9.3).
-// Basado en el ejemplo 01-vad de la sesión de voz. El modelo (2 MB) va en /models/silero-vad.
+// workers/voice.worker.js · Voz en un solo worker: Silero VAD (9.3) + Whisper (9.4).
+// Van juntos a propósito: con tres runtimes de ONNX en tres workers (CLAP, VAD y Whisper) la pestaña
+// se cuelga al terminar de cargar el tercero. Con dos (CLAP | voz) funciona.
 //
-// Entrada:  { type: "config", config }  ·  { type: "frame", frame (512 muestras, 16 kHz) }  ·  { type: "flush" }
-// Salida:   ready · error · prob {p, speaking} · speech-start · speech-end {audio, voicedMs, durationMs} · misfire {voicedMs}
+// VAD    · Entrada: config · frame (512 muestras, 16 kHz) · flush
+//          Salida:  ready · error · prob {p, speaking} · speech-start · speech-end {audio, voicedMs, durationMs} · misfire
+// Whisper· Entrada: asr-load {device, modelId, dtype} · transcribe {id, audio (16 kHz), language}
+//          Salida:  asr-progress · asr-ready {device, ms} · asr-result {id, text, ms} · asr-error
 
-import { AutoModel, Tensor, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+import { AutoModel, Tensor, env, pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
 
 let C = { sampleRate: 16000, frameSamples: 512, contextSamples: 64, startProb: 0.5, endProb: 0.35,
   endSilenceMs: 500, prerollMs: 200, minSpeechMs: 300, maxSegmentMs: 4000 };
@@ -21,6 +24,27 @@ const ready = AutoModel.from_pretrained("silero-vad", {
   device: "wasm", // diminuto: < 1 ms por trama en CPU
 });
 ready.then(() => self.postMessage({ type: "ready" }), (err) => self.postMessage({ type: "error", message: err.message }));
+
+// ---------- Whisper ----------
+let asr = null;
+async function loadAsr({ device, modelId, dtype }) {
+  await ready.catch(() => {}); // primero el VAD (modelo local); después Whisper desde el Hub
+  env.allowLocalModels = false;
+  env.allowRemoteModels = true;
+  const t0 = performance.now();
+  asr = await pipeline("automatic-speech-recognition", modelId, {
+    device, dtype,
+    progress_callback: (p) => {
+      if (p.status === "progress_total") self.postMessage({ type: "asr-progress", progress: p.progress ?? 0 });
+    },
+  });
+  self.postMessage({ type: "asr-ready", device, ms: performance.now() - t0 });
+}
+async function transcribe({ id, audio, language }) {
+  const t0 = performance.now();
+  const out = await asr(audio, { language, task: "transcribe" });
+  self.postMessage({ type: "asr-result", id, text: out.text ?? "", ms: performance.now() - t0 });
+}
 
 const sr = new Tensor("int64", [BigInt(16000)], []);
 let state, context, speaking, segment, preRoll, voiced, silence;
@@ -90,6 +114,9 @@ async function onFrame(frame) {
 
 let chain = Promise.resolve();
 self.onmessage = ({ data }) => {
+  // Whisper va fuera de la cola del VAD para que las tramas sigan procesándose
+  if (data.type === "asr-load") return void loadAsr(data).catch((e) => self.postMessage({ type: "asr-error", message: e?.message ?? String(e) }));
+  if (data.type === "transcribe") return void transcribe(data).catch((e) => self.postMessage({ type: "asr-error", id: data.id, message: e?.message ?? String(e) }));
   chain = chain
     .then(() => {
       if (data.type === "frame") return onFrame(data.frame);

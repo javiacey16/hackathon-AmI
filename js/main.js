@@ -36,6 +36,12 @@ bus.on("model:status", ({ model, status, progress, device }) => {
   if (status === "ready" && device) document.querySelector(`.ind[data-model="${IND_OF[model]}"]`).title += ` · ${device}`;
 });
 
+// Micrófono suspendido por el navegador → avisar en la cabecera (se reanuda con cualquier clic)
+bus.on("mic:state", ({ state }) => {
+  if (state === "running") setIndicator("micro", "ready");
+  else setIndicator("micro", "error", "haz clic");
+});
+
 // ---------- Pie: FPS y latencia del último aviso ----------
 let lastLatency = null;
 bus.on("decision", ({ action, latencyMs }) => { if (latencyMs != null && ["new", "escalate", "fuse"].includes(action)) lastLatency = latencyMs; });
@@ -75,7 +81,9 @@ async function start() {
   const audio = startMic()
     .then(({ sampleRate }) => {
       setIndicator("micro", "ready", `${sampleRate / 1000} kHz`);
-      return Promise.all([sound.init().catch(fail("clap")), voice.init().catch(fail("voz"))]);
+      // CLAP primero y Whisper después: cargar los dos a la vez en WebGPU puede tumbar la pestaña
+      // (pérdida del dispositivo GPU). Los sonidos funcionan en cuanto CLAP está listo.
+      return sound.init().catch(fail("clap")).then(() => voice.init().catch(fail("voz")));
     })
     .catch((err) => {
       fail("micro")(err);
