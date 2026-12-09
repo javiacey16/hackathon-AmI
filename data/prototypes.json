@@ -1,0 +1,5 @@
+{
+  "model": "Xenova/clap-htsat-unfused",
+  "note": "Solo embeddings de CLAP (512 por ejemplo). Vacío: hasta calibrar se usa el respaldo zero-shot. Rellenar con «Guardar JSON» del panel D (sección 14.2).",
+  "classes": {}
+}

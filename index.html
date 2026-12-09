@@ -3,105 +3,214 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Estación de habitación · Avisos para personas sordas</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Avisos para Diego · Asistente ambiental accesible</title>
+  <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <header>
-    <h1>👂 Estación de habitación</h1>
-    <label>Habitación <input id="txtRoom" type="text" size="12" /></label>
-    <div class="pills" aria-live="polite">
-      <span id="pillMic" class="pill off">🎤 micro apagado</span>
-      <span id="pillCam" class="pill off">📷 cámara apagada</span>
-      <span id="pillRelay" class="pill">📡 solo este navegador</span>
+  <div class="app">
+    <!-- ===== Cabecera ===== -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-plate">
+          <img src="assets/logo-uc3m.png" alt="Universidad Carlos III de Madrid" height="36"
+               onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-text',textContent:'UC3M'}))" />
+        </span>
+        <div class="titles">
+          <h1>Avisos para Diego <span class="sub">· Asistente ambiental accesible</span></h1>
+          <p>Hackathon Inteligencia Ambiental · MUIAA</p>
+        </div>
+      </div>
+      <div class="indicators" aria-label="Estado de los modelos">
+        <span class="ind" data-model="camara"><i></i>Cámara<b></b></span>
+        <span class="ind" data-model="micro"><i></i>Micro<b></b></span>
+        <span class="ind" data-model="clap"><i></i>CLAP<b></b></span>
+        <span class="ind" data-model="voz"><i></i>Voz<b></b></span>
+      </div>
+      <button id="btnStart" class="btn-start">Iniciar</button>
+    </header>
+
+    <!-- ===== Contenido ===== -->
+    <main class="grid">
+      <!-- Columna izquierda: cámara + percepción -->
+      <section class="col col-left">
+        <div class="card cam-card">
+          <h2>Cámara (sala)</h2>
+          <div class="cam">
+            <video id="video" playsinline muted></video>
+            <canvas id="overlay"></canvas>
+            <span id="camLabel" class="cam-label">Pulsa «Iniciar» para encender la cámara</span>
+          </div>
+        </div>
+        <div class="card perception">
+          <h2>Lo que percibe el sistema</h2>
+          <div class="prow">
+            <span class="pk">🎚 Micro</span>
+            <div class="meter"><div id="pMeter" class="meter-fill"></div><div id="pGate" class="meter-gate" title="Puerta de energía"></div></div>
+            <span id="pDb" class="pv mono">— dB</span>
+          </div>
+          <div class="prow"><span class="pk">🔊 Sonido</span><span id="pSound" class="pv">—</span></div>
+          <div class="prow"><span class="pk">🗣 Voz</span><span id="pVoice" class="pv">—</span></div>
+          <div class="prow"><span class="pk">✋ Gesto</span><span id="pGesture" class="pv">—</span></div>
+        </div>
+      </section>
+
+      <!-- Columna central: reloj de Diego -->
+      <section class="col col-center">
+        <h2 class="center-title">Reloj de Diego</h2>
+        <div class="watch-wrap">
+          <span class="arc arc-l" aria-hidden="true">((</span>
+          <div id="watch" class="watch lvl-0">
+            <div class="strap strap-top"></div>
+            <div class="case">
+              <div id="screen" class="screen" role="status" aria-live="polite">
+                <div class="statusbar">
+                  <span id="wTime" class="mono">--:--</span>
+                  <span class="sb-right">
+                    <button id="wPrivacy" class="sb-icon" title="Pulsa para cambiar el modo privacidad" aria-label="Modo privacidad">🎤</button>
+                    <span id="wCam" class="sb-icon" title="Cámara activa" hidden>📷</span>
+                    <span id="wMore" class="more" hidden>+1</span>
+                  </span>
+                </div>
+                <div id="wIdle" class="w-idle">
+                  <div id="wBigTime" class="w-bigtime mono">--:--</div>
+                  <div class="w-calm">Todo tranquilo</div>
+                  <div id="wListen" class="w-listen">🎤 Escuchando</div>
+                  <button id="wMissed" class="w-missed" hidden></button>
+                </div>
+                <div id="wEvent" class="w-event" hidden>
+                  <div id="eIcon" class="e-icon"></div>
+                  <div id="eTitle" class="e-title"></div>
+                  <div id="eSource" class="e-source"></div>
+                  <div class="e-pills">
+                    <span id="eLevel" class="pill"></span>
+                    <span id="eConf" class="pill pill-conf"></span>
+                  </div>
+                  <div id="eAgo" class="e-ago"></div>
+                  <div class="e-buttons">
+                    <button id="btnSeen" class="w-btn primary">Visto</button>
+                    <button id="btnNot" class="w-btn">No era</button>
+                  </div>
+                </div>
+                <div id="wMsg" class="w-msg" hidden></div>
+              </div>
+            </div>
+            <div class="strap strap-bottom"></div>
+          </div>
+          <span class="arc arc-r" aria-hidden="true">))</span>
+        </div>
+        <div class="legend">
+          <span><i class="dot lvl1"></i>Aviso · 3 s</span>
+          <span><i class="dot lvl2"></i>Moderado · 1,5 s</span>
+          <span><i class="dot lvl3"></i>Alarma · 0,5 s</span>
+        </div>
+        <p class="keys">Espacio = Visto · Esc = No era</p>
+      </section>
+
+      <!-- Columna derecha: historial + preferencias -->
+      <section class="col col-right">
+        <div class="card history">
+          <h2>Historial</h2>
+          <ul id="historyList" class="hist"></ul>
+        </div>
+        <div class="card prefs">
+          <h2>Sonidos que quiero</h2>
+          <label class="pref locked"><input type="checkbox" checked disabled /> 🔥 Alarma de humo <span class="lock">🔒 siempre activa por seguridad</span></label>
+          <label class="pref"><input type="checkbox" data-pref="DOORBELL" /> 🔔 Timbre</label>
+          <label class="pref"><input type="checkbox" data-pref="MICROWAVE" /> 🍽️ Microondas</label>
+          <label class="pref"><input type="checkbox" data-pref="CALL_voice" /> 🗣️ Llamadas (voz)</label>
+          <label class="pref"><input type="checkbox" data-pref="CALL_gesture" /> ✋ Llamadas (gesto)</label>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===== Pie ===== -->
+    <footer class="footer">
+      <span>🔒 Todo se procesa en este navegador. Ningún audio ni imagen sale del dispositivo.</span>
+      <span class="mono">FPS <b id="fFps">—</b> · latencia aviso <b id="fLat">—</b></span>
+      <button id="btnDebug" class="linklike">D = pruebas</button>
+    </footer>
+  </div>
+
+  <!-- ===== Panel de pruebas (tecla D) ===== -->
+  <section id="debug" class="drawer" hidden aria-label="Panel de pruebas">
+    <div class="drawer-head">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="meters">Medidores</button>
+        <button class="tab" data-tab="sim">Simular</button>
+        <button class="tab" data-tab="calib">Calibración few-shot</button>
+        <button class="tab" data-tab="log">Registro</button>
+      </div>
+      <label class="small"><input id="chkVibSound" type="checkbox" /> Sonido de vibración (solo con auriculares)</label>
+      <button id="btnCloseDebug" class="linklike">Cerrar (D)</button>
     </div>
-    <div class="grow"></div>
-    <button id="btnStart">▶ Empezar a escuchar</button>
-    <button id="btnPause" class="secondary" disabled>⏸ Pausar (privacidad)</button>
-    <a href="reloj.html" target="_blank">Abrir el reloj en otra ventana ↗</a>
-  </header>
-
-  <main>
-    <section class="panel cam-panel">
-      <h2>Cámara: ¿alguien levanta la mano derecha?</h2>
-      <div id="camBox" class="cam">
-        <video id="video" playsinline muted></video>
-        <canvas id="overlay"></canvas>
-        <span id="camBadge" class="badge">Cámara apagada</span>
+    <div class="drawer-body">
+      <!-- Medidores -->
+      <div class="pane" data-pane="meters">
+        <div class="meters-grid">
+          <div>
+            <h3>CLAP · similitud por clase <span id="mClapMode" class="muted"></span></h3>
+            <div id="mClap" class="bars"></div>
+          </div>
+          <div>
+            <h3>Audio</h3>
+            <div class="kv"><span>dBFS</span><b id="mDb" class="mono">—</b></div>
+            <div class="kv"><span>Puerta</span><input id="rngGate" type="range" min="-80" max="-10" step="1" /><b id="outGate" class="mono"></b></div>
+            <div class="kv"><span>VAD p(voz)</span><div class="meter small"><div id="mVad" class="meter-fill"></div></div></div>
+            <div class="kv"><span>Whisper</span><b id="mAsr" class="mono wrap">—</b></div>
+            <div class="kv"><span>Tiempos</span><b id="mTimes" class="mono">—</b></div>
+          </div>
+          <div>
+            <h3>Manos <span id="mFps" class="muted"></span></h3>
+            <div id="mHands" class="mono small wrap">Sin manos</div>
+          </div>
+        </div>
       </div>
-      <label class="hint"><input id="chkPreview" type="checkbox" checked /> Mostrar la imagen (si no, solo el esqueleto)</label>
-    </section>
-
-    <section class="panel watch-panel">
-      <h2>⌚ Reloj de la persona</h2>
-      <iframe id="watchFrame" src="reloj.html?embed=1" title="Reloj: avisos que recibe la persona" allow="vibrate; notifications"></iframe>
-    </section>
-
-    <section class="panel">
-      <h2>Ahora mismo</h2>
-      <div class="now"><span id="nowIcon">🔇</span><span id="nowLabel">Parado</span></div>
-      <div class="meter" title="Nivel del micrófono"><div id="meterFill"></div></div>
-      <div id="top3" class="top3"></div>
-      <progress id="progress" hidden max="100" value="0"></progress>
-      <p id="status" class="status">Pulsa «Empezar a escuchar». La primera vez descarga CLAP (≈160 MB) y MediaPipe Pose (≈6 MB).</p>
-      <div class="form-row">
-        <button id="btnTestSound" class="secondary small">Simular timbre</button>
-        <button id="btnTestCall" class="secondary small">Simular llamada</button>
+      <!-- Simular -->
+      <div class="pane" data-pane="sim" hidden>
+        <p class="muted">Emiten una <code>Detection</code> al bus exactamente igual que los detectores reales.</p>
+        <div class="row">
+          <label>Confianza
+            <select id="simConf"><option value="alta">alta</option><option value="media" selected>media</option><option value="baja">baja</option></select>
+          </label>
+          <button class="sim" data-sim="SMOKE">🔥 SMOKE</button>
+          <button class="sim" data-sim="DOORBELL">🔔 DOORBELL</button>
+          <button class="sim" data-sim="MICROWAVE">🍽️ MICROWAVE</button>
+          <button class="sim" data-sim="CALL_voice">🗣️ CALL voz</button>
+          <button class="sim" data-sim="CALL_gesture">✋ CALL gesto</button>
+          <button class="sim" data-sim="SCISSORS">✌️ Tijera</button>
+        </div>
       </div>
-    </section>
-
-    <section class="panel wide">
-      <h2>Sonidos que conozco</h2>
-      <p class="hint">
-        Sin ejemplos, el sonido se reconoce por su descripción en inglés (zero-shot).
-        Con 3 ejemplos grabados <strong>de tu propio aparato</strong> se reconoce comparando con ellos (few-shot), que es mucho más fiable.
-        Los sonidos «de fondo» sirven para que el sistema sepa cuándo <em>no</em> avisar.
-      </p>
-      <table>
-        <thead><tr><th></th><th>Sonido</th><th>Descripción (inglés)</th><th>Tipo</th><th>Avisar</th><th>Ejemplos</th><th></th></tr></thead>
-        <tbody id="tblSounds"></tbody>
-      </table>
-      <div class="form-row">
-        <strong>Añadir sonido nuevo:</strong>
-        <select id="selNewIcon" aria-label="Icono">
-          <option>📟</option><option>🔔</option><option>⏰</option><option>🔥</option><option>🚪</option><option>📱</option>
-          <option>👶</option><option>🐕</option><option>🫖</option><option>🧺</option><option>🍽️</option><option>💧</option><option>🔊</option>
-        </select>
-        <input id="txtNewName" type="text" placeholder="Nombre (p. ej. Mi microondas)" />
-        <input id="txtNewPrompt" type="text" placeholder="Descripción en inglés (opcional)" />
-        <select id="selNewUrgency" aria-label="Tipo">
-          <option value="aviso">Aviso</option><option value="urgente">Urgente</option><option value="fondo">Fondo (no avisar)</option>
-        </select>
-        <button id="btnAddSound">Añadir y grabar 3 ejemplos</button>
+      <!-- Calibración -->
+      <div class="pane" data-pane="calib" hidden>
+        <div class="row">
+          <label>Clase <select id="calClass"></select></label>
+          <button id="btnRecEx">● Grabar ejemplo (2 s)</button>
+          <button id="btnUndoEx" class="secondary">Quitar último</button>
+          <button id="btnClearEx" class="secondary">Vaciar clase</button>
+          <button id="btnSaveJson" class="secondary">Guardar JSON</button>
+          <label class="secondary filebtn">Cargar JSON <input id="fileJson" type="file" accept=".json" /></label>
+          <span id="calStatus" class="muted"></span>
+        </div>
+        <div class="calib-grid">
+          <table class="tbl"><thead><tr><th>Clase</th><th>Ejemplos</th><th>θ</th></tr></thead><tbody id="calCounts"></tbody></table>
+          <div>
+            <div class="row">
+              <label>Clase real <select id="evalClass"></select></label>
+              <button id="btnEval">Grabar y evaluar</button>
+              <span id="evalAcc" class="muted"></span>
+            </div>
+            <table class="tbl"><thead><tr><th>#</th><th>Real</th><th>Predicha</th><th>Conf.</th><th>s₁</th></tr></thead><tbody id="evalRows"></tbody></table>
+          </div>
+        </div>
       </div>
-      <div class="form-row">
-        <button id="btnExport" class="secondary small">Exportar sonidos (JSON)</button>
-        <label class="secondary small">Importar <input id="fileImport" type="file" accept=".json" /></label>
-        <input id="fileExample" type="file" accept="audio/*" hidden />
-        <button id="btnReset" class="secondary small">Restaurar sonidos por defecto</button>
+      <!-- Registro -->
+      <div class="pane" data-pane="log" hidden>
+        <div class="row"><button id="btnCsv">Exportar CSV</button><span id="logCount" class="muted"></span></div>
+        <table class="tbl"><thead><tr><th>t (s)</th><th>fuente</th><th>tipo</th><th>score</th><th>confianza</th><th>decisión</th><th>motivo</th><th>nivel</th><th>latencia_ms</th></tr></thead><tbody id="logRows"></tbody></table>
       </div>
-      <p class="hint">Se guardan solo los <em>embeddings</em> (512 números por ejemplo), nunca el audio.</p>
-    </section>
+    </div>
+  </section>
 
-    <section class="panel">
-      <h2>Ajustes de detección</h2>
-      <div class="settings">
-        <label for="rngGate">Puerta de silencio (dBFS)</label><input id="rngGate" type="range" min="-80" max="-20" step="1" /><output id="outGate"></output>
-        <label for="rngFew">Umbral few-shot (coseno)</label><input id="rngFew" type="range" min="0.5" max="0.98" step="0.01" /><output id="outFew"></output>
-        <label for="rngZero">Umbral zero-shot (prob.)</label><input id="rngZero" type="range" min="0.2" max="0.95" step="0.01" /><output id="outZero"></output>
-        <label for="rngHold">Detecciones seguidas</label><input id="rngHold" type="range" min="1" max="4" step="1" /><output id="outHold"></output>
-        <label for="rngCooldown">Silencio tras avisar (s)</label><input id="rngCooldown" type="range" min="3" max="60" step="1" /><output id="outCooldown"></output>
-        <label for="rngRaise">Mano levantada durante (ms)</label><input id="rngRaise" type="range" min="300" max="3000" step="100" /><output id="outRaise"></output>
-      </div>
-      <p class="hint">«Detecciones seguidas» es la histéresis: el aviso solo sale si el mismo sonido se reconoce N segundos seguidos. Evita avisar de todo.</p>
-    </section>
-
-    <section class="panel">
-      <h2>Registro</h2>
-      <ul id="log" class="log"></ul>
-    </section>
-  </main>
-
-  <script type="module" src="estacion.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
