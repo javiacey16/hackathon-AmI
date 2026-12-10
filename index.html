@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Avisos para Diego · Asistente ambiental accesible</title>
   <link rel="stylesheet" href="css/styles.css" />
+  <!-- Aislamiento entre orígenes: Whisper multihilo (ver coi-sw.js) -->
+  <script src="js/coi.js"></script>
 </head>
 <body>
   <div class="app">
@@ -184,19 +186,24 @@
       <div class="pane" data-pane="calib" hidden>
         <div class="row">
           <label>Clase <select id="calClass"></select></label>
-          <button id="btnRecEx">● Grabar ejemplo (2 s)</button>
-          <button id="btnUndoEx" class="secondary">Quitar último</button>
+          <button id="btnRecEx">● Grabar ejemplo (4 s)</button>
+          <button id="btnUndoEx" class="secondary">Quitar última grabación</button>
           <button id="btnClearEx" class="secondary">Vaciar clase</button>
           <button id="btnSaveJson" class="secondary">Guardar JSON</button>
           <label class="secondary filebtn">Cargar JSON <input id="fileJson" type="file" accept=".json" /></label>
           <span id="calStatus" class="muted"></span>
         </div>
+        <p id="calMode" class="muted small"></p>
         <div class="calib-grid">
-          <table class="tbl"><thead><tr><th>Clase</th><th>Ejemplos</th><th>θ</th></tr></thead><tbody id="calCounts"></tbody></table>
+          <div>
+            <table class="tbl"><thead><tr><th>Clase</th><th>Grabaciones</th><th>Ventanas</th><th>Umbral k-NN</th><th>Acierto (VC)</th></tr></thead><tbody id="calCounts"></tbody></table>
+            <div class="row"><button id="btnCv" class="secondary">Validación cruzada</button><span id="cvSummary" class="muted"></span></div>
+            <div id="cvConfusion" class="small"></div>
+          </div>
           <div>
             <div class="row">
               <label>Clase real <select id="evalClass"></select></label>
-              <button id="btnEval">Grabar y evaluar</button>
+              <button id="btnEval">Grabar y evaluar (4 s)</button>
               <span id="evalAcc" class="muted"></span>
             </div>
             <table class="tbl"><thead><tr><th>#</th><th>Real</th><th>Predicha</th><th>Conf.</th><th>s₁</th></tr></thead><tbody id="evalRows"></tbody></table>

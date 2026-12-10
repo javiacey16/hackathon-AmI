@@ -64,10 +64,22 @@ async function text({ texts }) {
   return { embeds };
 }
 
+// Relleno «repeatpad» como en el CLAP original (Python): el clip se repite floor(N / longitud) veces y el resto
+// se rellena con ceros. Transformers.js 4.3.2 tiene un error en ese bucle (`i < -diff`): con 2 s repetía el
+// clip 4 veces y dejaba 2 s de silencio digital (un 20 % de la entrada que el modelo nunca vio al entrenar).
+// Se hace aquí y el procesador recibe ya los 10 s exactos.
+function repeatPad(clip, n) {
+  if (clip.length >= n || !clip.length) return clip;
+  const out = new Float32Array(n);
+  const reps = Math.floor(n / clip.length);
+  for (let r = 0; r < reps; r++) out.set(clip, r * clip.length);
+  return out;
+}
+
 // Un embedding normalizado para un clip de audio mono a 48 kHz
 async function audio({ audio }) {
   const t0 = performance.now();
-  const inputs = await processor(audio); // CLAP rellena (repitiendo) o recorta a 10 s
+  const inputs = await processor(repeatPad(audio, (processor.feature_extractor ?? processor).config?.nb_max_samples ?? 480000));
   const { audio_embeds } = await audioModel(inputs); // (1, 512)
   return { embed: l2normalize(audio_embeds.data), ms: performance.now() - t0 };
 }

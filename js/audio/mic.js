@@ -3,19 +3,17 @@
 import { CONFIG } from "../config.js";
 import { bus } from "../core/bus.js";
 import { StreamDownsampler } from "./resample.js";
+import { dbfs } from "./level.js";
+
+export { dbfs };
 
 const RING_SECONDS = 8;
 // total = muestras nativas escritas desde el inicio; frameNo = tramas de 16 kHz emitidas desde el inicio.
 // Con ellos se localiza un segmento de voz en el búfer aunque el aviso del VAD llegue con retraso.
-const mic = { ctx: null, stream: null, ring: null, ringPos: 0, total: 0, frameNo: 0, dbfs: -100, downsampler: null };
+// floor = ruido de fondo estimado (dBFS) para la puerta de CLAP: baja rápido y sube muy despacio (~40 s).
+const mic = { ctx: null, stream: null, ring: null, ringPos: 0, total: 0, frameNo: 0, dbfs: -100, floor: null, downsampler: null };
 const frameListeners = new Set();
 const chunkListeners = new Set();
-
-export function dbfs(samples) {
-  let s = 0;
-  for (let i = 0; i < samples.length; i++) s += samples[i] * samples[i];
-  return 10 * Math.log10(s / samples.length + 1e-12);
-}
 
 export async function startMic() {
   // El AudioContext se crea YA, dentro del clic en «Iniciar». Si se crea después de esperar el permiso
@@ -53,6 +51,8 @@ export async function startMic() {
     }
     mic.total += data.length;
     mic.dbfs = dbfs(data);
+    if (mic.floor == null) mic.floor = mic.dbfs;
+    else mic.floor += (mic.dbfs - mic.floor) * (mic.dbfs < mic.floor ? 0.3 : 0.002);
     bus.emit("perception:audio", { dbfs: mic.dbfs });
     for (const fn of chunkListeners) fn(data);
     // Siempre se remuestrea (es barato) para que el número de trama corresponda a una posición fija del flujo
@@ -73,6 +73,7 @@ async function resumeAudio() {
 export const sampleRate = () => mic.ctx?.sampleRate ?? 48000;
 export const isRunning = () => !!mic.ctx;
 export const currentDbfs = () => mic.dbfs;
+export const noiseFloor = () => mic.floor ?? -100;
 
 // Últimos `seconds` segundos del búfer circular, en orden (frecuencia nativa)
 export function lastSeconds(seconds) {

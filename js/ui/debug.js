@@ -22,24 +22,28 @@ function showTab(name) {
   renderTab();
 }
 function renderTab() {
-  if (currentTab === "calib") renderCounts();
+  if (currentTab === "calib") { renderCounts(); renderCv(); }
   if (currentTab === "log") renderLog();
 }
 
 // ---------- Medidores ----------
-function renderClap({ gated, dbfs, few = [], zero = [], ms }) {
-  $("mDb").textContent = `${dbfs.toFixed(1)} dBFS${gated ? " (bajo la puerta)" : ""}`;
+const MODE_TEXT = { lr: "few-shot: probabilidad (softmax)", knn: "few-shot: similitud k-NN (graba fondos para usar softmax)" };
+function renderClap({ gated, dbfs, gate, few = [], zero = [], ms, hop, mode }) {
+  $("mDb").textContent = `pico ${dbfs.toFixed(1)} dBFS · puerta ${gate?.toFixed(1) ?? "—"} dBFS${gated ? " (bajo la puerta)" : ""}`;
   if (gated) return;
   times.clap = ms;
-  const rows = few.length ? few : zero;
-  $("mClapMode").textContent = few.length ? "(few-shot, audio-audio)" : "(zero-shot, audio-texto)";
-  $("mClap").innerHTML = rows.map((r) => {
-    const name = sound.CLASS_NAMES[r.cls] ?? r.cls;
+  const parts = [few.length ? MODE_TEXT[mode] ?? "few-shot" : "", zero.length ? "zero-shot audio-texto (clases sin ejemplos)" : ""].filter(Boolean);
+  $("mClapMode").textContent = `(${parts.join(" + ")}${hop ? ` · cada ${hop / 1000} s` : ""})`;
+  const bar = (r, zeroShot) => {
+    const name = (sound.CLASS_NAMES[r.cls] ?? r.cls) + (zeroShot && r.cls !== "bg_text" ? " (texto)" : "");
     const bg = r.cls.startsWith("bg_");
     const pct = Math.max(0, Math.min(100, r.s * 100));
-    const th = bg ? "" : `<div class="theta" style="left:${(r.theta * 100).toFixed(1)}%" title="θ = ${r.theta}"></div>`;
-    return `<div class="bar"><span>${esc(name)}</span><div class="track"><div class="fill ${bg ? "bg" : r.s >= r.theta ? "over" : ""}" style="width:${pct}%"></div>${th}</div><span class="mono">${r.s.toFixed(3)}</span></div>`;
-  }).join("");
+    const nn = r.nn != null ? ` · k-NN ${r.nn.toFixed(2)} / umbral ${r.floor.toFixed(2)}` : "";
+    const th = bg ? "" : `<div class="theta" style="left:${(r.theta * 100).toFixed(1)}%" title="θ = ${r.theta.toFixed(2)}${nn}"></div>`;
+    const weak = r.nn != null && r.nn < r.floor;
+    return `<div class="bar" title="${esc(nn)}"><span>${esc(name)}${weak ? " ⚠" : ""}</span><div class="track"><div class="fill ${bg ? "bg" : r.s >= r.theta ? "over" : ""}" style="width:${pct}%"></div>${th}</div><span class="mono">${r.s.toFixed(3)}</span></div>`;
+  };
+  $("mClap").innerHTML = few.map((r) => bar(r, false)).join("") + zero.map((r) => bar(r, true)).join("");
   renderTimes();
 }
 function renderHands({ fps, inferMs, hands }) {
@@ -77,10 +81,34 @@ function fillClassSelects() {
   $("calClass").innerHTML = opts;
   $("evalClass").innerHTML = opts;
 }
+let cvResult = null; // última validación cruzada (se invalida al cambiar los ejemplos)
 function renderCounts() {
   const counts = sound.counts();
-  $("calCounts").innerHTML = sound.ALL_CLASSES.map((c) =>
-    `<tr><td>${esc(sound.CLASS_NAMES[c] ?? c)}</td><td>${counts[c]}</td><td>${CONFIG.clap.theta[c] ?? "—"}</td></tr>`).join("");
+  const info = sound.modelInfo();
+  $("calCounts").innerHTML = sound.ALL_CLASSES.map((c) => {
+    const pc = cvResult?.perClass[c];
+    const acc = pc ? `${Math.round((100 * pc.ok) / pc.n)} %` : "—";
+    const floor = info.floors[c] != null ? info.floors[c].toFixed(2) : "—";
+    return `<tr><td>${esc(sound.CLASS_NAMES[c] ?? c)}</td><td>${counts[c].recordings}</td><td>${counts[c].windows}</td><td>${floor}</td><td>${acc}</td></tr>`;
+  }).join("");
+  const mode = info.mode === "lr" ? `softmax + rechazo k-NN (entrenado en ${Math.round(info.trainMs)} ms)`
+    : info.mode === "knn" ? "solo k-NN: graba también fondos para entrenar el clasificador softmax"
+    : "sin ejemplos: respaldo zero-shot (texto)";
+  $("calMode").textContent = `Modo: ${mode}.${info.notice ? ` ⚠ ${info.notice}` : ""}`;
+}
+function renderCv() {
+  if (!cvResult) { $("cvSummary").textContent = ""; $("cvConfusion").innerHTML = ""; return; }
+  const { confusion, ok, n } = cvResult;
+  $("cvSummary").textContent = n ? `${ok}/${n} ventanas bien (${Math.round((100 * ok) / n)} %)` : "Sin grabaciones.";
+  const reals = Object.keys(confusion);
+  const preds = [...new Set(reals.flatMap((r) => Object.keys(confusion[r])))];
+  const name = (c) => esc(c === "(nada)" ? "nada" : c.replace("bg_", "·"));
+  $("cvConfusion").innerHTML = reals.length ? `<table class="tbl"><thead><tr><th>real \\ predicha</th>${preds.map((p) => `<th>${name(p)}</th>`).join("")}</tr></thead><tbody>${
+    reals.map((r) => `<tr><td>${name(r)}</td>${preds.map((p) => {
+      const v = confusion[r][p] ?? 0;
+      const ok = p === r || (r.startsWith("bg_") && (p === "(nada)" || p.startsWith("bg_")));
+      return `<td class="${v ? (ok ? "ok" : "ko") : ""}">${v || ""}</td>`;
+    }).join("")}</tr>`).join("")}</tbody></table>` : "";
 }
 function calStatus(text) { $("calStatus").textContent = text; }
 
@@ -125,7 +153,17 @@ export function initDebug() {
   bus.on("debug:clap", (d) => { if (!drawer.hidden && currentTab === "meters") renderClap(d); else times.clap = d.ms ?? times.clap; });
   bus.on("debug:hands", (d) => { if (!drawer.hidden && currentTab === "meters") renderHands(d); });
   bus.on("debug:vad", ({ p }) => { $("mVad").style.width = `${(p * 100).toFixed(0)}%`; });
-  bus.on("debug:asr", ({ text, ms }) => { times.asr = ms; $("mAsr").textContent = `«${text.trim()}» (${Math.round(ms)} ms)`; });
+  // Whisper: texto, decisión y puntuaciones acústicas (para calibrar CONFIG.asr.verify)
+  bus.on("debug:asr", ({ text, ms, totalMs, featMs, encMs, genMs, verMs, threads, conf, reason, via, keywordLp, noSpeech, best }) => {
+    times.asr = totalMs ?? ms;
+    const r = (v) => (v == null ? "—" : Math.round(v));
+    const parts = `total ${r(totalMs)} ms = espera ${r(totalMs - ms)} + mel ${r(featMs)} + cod ${r(encMs)} + texto ${r(genMs)} + verif ${r(verMs)} · ${threads} hilo${threads === 1 ? " ⚠" : "s"}`;
+    const f = (v) => (v == null ? "—" : v.toFixed(2));
+    const decision = conf ? `${conf} (${via}${reason ? `, ${reason}` : ""})` : reason ?? "—";
+    $("mAsr").textContent = `«${text.trim()}» → ${decision} · lp«diego» ${f(keywordLp)} · p(sin voz) ${f(noSpeech)}`
+      + `${best ? ` · mejor «${best.phrase}» ${f(best.lp)}` : ""} · ${parts}`;
+    renderTimes();
+  });
   const gate = $("rngGate");
   gate.value = CONFIG.clap.gateDbfs;
   $("outGate").textContent = `${CONFIG.clap.gateDbfs} dBFS`;
@@ -141,13 +179,22 @@ export function initDebug() {
 
   // Calibración
   fillClassSelects();
-  bus.on("clap:examples", () => { if (!drawer.hidden && currentTab === "calib") renderCounts(); });
+  bus.on("clap:examples", () => {
+    cvResult = null;
+    if (!drawer.hidden && currentTab === "calib") { renderCounts(); renderCv(); }
+  });
   $("btnRecEx").onclick = (e) => withRecording(e.target, async (tick) => {
     const cls = $("calClass").value;
-    const n = await sound.recordExample(cls, tick);
-    calStatus(`Ejemplo guardado en ${cls}: ${n} en total.`);
+    const r = await sound.recordExample(cls, tick, calStatus);
+    calStatus(`Grabación ${r.recordings} de ${cls} guardada: ${r.windows} ventanas${r.noisy ? ` (${r.noisy} mezcladas con fondo)` : ""}.`);
   });
-  $("btnUndoEx").onclick = () => { sound.removeLast($("calClass").value); calStatus("Último ejemplo quitado."); };
+  $("btnUndoEx").onclick = () => { sound.removeLast($("calClass").value); calStatus("Última grabación quitada."); };
+  $("btnCv").onclick = (e) => withRecording(e.target, async () => {
+    cvResult = await sound.crossValidate((done, total) => calStatus(`Validación cruzada ${done}/${total}…`));
+    calStatus("Validación cruzada terminada (cada grabación se evalúa con un modelo entrenado sin ella).");
+    renderCounts();
+    renderCv();
+  });
   $("btnClearEx").onclick = () => {
     const cls = $("calClass").value;
     if (confirm(`¿Borrar todos los ejemplos de ${cls}?`)) { sound.clearClass(cls); calStatus(`${cls} vaciada.`); }
@@ -162,7 +209,7 @@ export function initDebug() {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
-    try { sound.fromJson(JSON.parse(await f.text())); calStatus("Prototipos cargados."); renderCounts(); }
+    try { sound.fromJson(JSON.parse(await f.text())); calStatus("Ejemplos cargados."); renderCounts(); }
     catch (err) { calStatus(`JSON no válido: ${err.message}`); }
   };
   $("btnEval").onclick = (e) => withRecording(e.target, async (tick) => {

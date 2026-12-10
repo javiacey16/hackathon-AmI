@@ -212,22 +212,27 @@ Si llega antes de 2 s, se **fusiona** con la anterior sin escalar (evita que una
 **Regla general.** **Baja → no vibra** (solo una línea en el historial, en gris), **salvo `SMOKE`**. **Media o alta → se avisa.** La confianza se muestra siempre en el reloj con texto («Confianza media»), no solo con color.
 
 ### 8.1 Sonidos (CLAP few-shot)
-Para cada ventana se calcula la similitud coseno del embedding de audio con cada **prototipo**: `s₁` = mejor clase, `s₂` = segunda, `m = s₁ − s₂`. Los prototipos de fondo se tratan como clases (9.2). Cada clase `c` tiene un umbral calibrado `θ_c`.
+*(Revisado el 10-dic, fallo 6 de `docs/fallos.md`.)* Los ejemplos se guardan **por grabación** (cada grabación aporta varias ventanas, 14.2). Clasificador principal, cuando hay al menos una clase objetivo **y** un fondo grabados:
+
+- **Regresión logística multiclase (softmax)** sobre el embedding, entrenada en el navegador con todas las clases grabadas (objetivos y fondos). `p₁` = probabilidad de la mejor clase.
+- **Rechazo de lo desconocido (k-NN)**: `nn` = media de las 3 similitudes coseno más altas con los ejemplos de la clase ganadora. Cada clase tiene un **umbral k-NN calculado de sus propios ejemplos** (percentil 5 dejando fuera cada grabación, −0.03, entre 0.45 y 0.85; 0.6 si solo hay una grabación).
 
 | Confianza de la ventana | Condición |
 |---|---|
-| (ninguna) | La mejor es una clase de **fondo**, o `s₁ < θ_c − 0.05` |
-| **baja** | `θ_c − 0.05 ≤ s₁ < θ_c`, o `m < 0.03` |
-| **media** | `s₁ ≥ θ_c` y `m ≥ 0.03` |
-| **alta** | `s₁ ≥ θ_c + 0.07` y `m ≥ 0.06` |
+| (ninguna) | Gana un **fondo**, o `p₁ < 0.5`, o `nn < umbral − 0.05` |
+| **baja** | `0.5 ≤ p₁ < 0.7`, o `nn < umbral` |
+| **media** | `p₁ ≥ 0.7` y `nn ≥ umbral` |
+| **alta** | `p₁ ≥ 0.9` y `nn ≥ umbral` |
 
-**Confianza de la ocurrencia** = la máxima de sus ventanas, **subida un escalón** si ≥ 2 ventanas consecutivas coinciden en la clase con confianza ≥ media (persistencia > 0,5 s, como dice la ficha). El tope es alta.
+Sin fondos grabados se usa solo el k-NN con la tabla anterior al 10-dic (`s₁` = k-NN, `θ_c` = umbral k-NN de la clase, márgenes 0.05 / 0.03 / 0.07 / 0.06).
+
+**Confianza de la ocurrencia** = la máxima de sus ventanas, **subida un escalón** si la clase se mantiene con confianza ≥ media durante ≥ `sound.persistMs` (1 s, ≥ 2 ventanas). El tope es alta. La ocurrencia termina tras `sound.endAfterMs` (2 s) sin ventanas positivas. Se mide en tiempo porque el salto entre ventanas es adaptativo (9.2).
 
 **Excepción `SMOKE`** (es peor no avisar que dar una falsa alarma):
 - media o alta → ALARMA;
-- baja **en ≥ 2 ventanas consecutivas** → evento a **MODERADO** con el texto «¿Alarma de humo?». Si luego llega media o alta, sube a ALARMA.
+- baja **sostenida ≥ 1 s** (≥ 2 ventanas) → evento a **MODERADO** con el texto «¿Alarma de humo?». Si luego llega media o alta, sube a ALARMA.
 
-> **Valores de partida**: `θ_c = 0.75` para todas las clases. **Deben calibrarse** con el procedimiento de la sección 14.3. El 0.05, 0.03, 0.07 y 0.06 son configurables (Apéndice A).
+> Los umbrales de probabilidad (0.5 / 0.7 / 0.9) y los del k-NN están en `CONFIG.clap.fewShot`. La calidad se mide con la **validación cruzada** del panel D (14.3).
 
 **Respaldo zero-shot.** Si una clase **no tiene ejemplos grabados**, se usa su embedding de texto. Las similitudes audio-texto son mucho más bajas que las audio-audio, así que tiene umbrales propios (`zeroShot.theta = 0.25`, a calibrar) y la confianza **nunca pasa de media**.
 
@@ -236,12 +241,17 @@ El texto de Whisper se normaliza: minúsculas, sin tildes ni signos de puntuaci�
 
 | Confianza | Condición |
 |---|---|
-| **alta** | Contiene `(hey\|ey\|hei\|oye\|oie\|eh) diego` (palabras consecutivas) |
-| **media** | Contiene la palabra `diego` sola |
-| **baja** | Alguna palabra a distancia de Levenshtein ≤ 1 de `diego` (p. ej. «diega», «tiego») |
+| **alta** | Contiene `(hey\|ey\|hei\|ei\|oye\|oie\|oi\|oy\|hola\|ola\|eh) diego` (palabras consecutivas o pegadas: «oyediego») |
+| **media** | Contiene la palabra `diego` sola (también partida: «di ego») |
+| **baja** | Una palabra, o dos palabras pegadas, a distancia ≤ 1 de `diego` tras una clave fonética (t→d, y/ll→i, h muda…): «tiego», «de ego» |
 | (ninguna) | Nada de lo anterior, o el texto está en la lista de alucinaciones (9.5) |
 
-Además, si la duración de voz del segmento (VAD) es < 300 ms, se descarta.
+**Verificación acústica** (10-dic, fallo 7). Con el mismo Whisper, sin prompt, se calcula la log-probabilidad media por token de:
+- la palabra «diego» transcrita: si es `< −6`, era un eco del prompt (9.4) → **baja**;
+- `<|nocaptions|>` (p. de que no haya voz): si es `≥ 0.6` y el «diego» no es claro (`< −1`) → **baja**;
+- cada frase candidata («Diego», «Hey, Diego», «Hola, Diego», «Oye, Diego») como transcripción completa, solo en segmentos ≤ 3 s: si el texto no da media o alta pero la mejor frase llega a `≥ −2.0` → **media**; a `≥ −3.5` → **baja**.
+
+Además, si la duración de voz del segmento (VAD) es < 200 ms, se descarta.
 
 ### 8.3 Gesto de llamada (palma)
 | Confianza | Condición |
@@ -270,17 +280,17 @@ Un `CALL` fusionado (voz + gesto en ≤ 3 s) tiene **siempre confianza alta**.
 - **Modelo**: `Xenova/clap-htsat-unfused` con Transformers.js `@4.3.2`.
   - **Encoder de audio**: `device: "webgpu"`, `dtype: "fp16"` si el adaptador tiene `shader-f16` (la RTX 5060 lo tiene); si falla, `wasm` + `q8`, como `audioDtype()` del Tutorial 5.
   - **Encoder de texto**: `wasm` + `q8`. Solo se usa para el respaldo zero-shot.
-- **Bucle** (cada `clap.hopMs` = 1000 ms):
+- **Bucle** (cada `clap.fastHopMs` = 500 ms si CLAP tarda ≤ 300 ms por ventana, como en WebGPU; si no, cada `clap.hopMs` = 1000 ms):
   1. Si `busy` → saltar este ciclo.
   2. Tomar los últimos `clap.windowMs` = 2000 ms del búfer circular.
-  3. **Puerta de energía**: si `dBFS < clap.gateDbfs` (−45, a calibrar) → «silencio», no se ejecuta el modelo.
-  4. Remuestrear a 48 kHz con `OfflineAudioContext` (si el dispositivo ya va a 48 kHz, no hace falta).
-  5. Embedding normalizado L2 (`ClapAudioModelWithProjection`).
-  6. Similitud con todos los prototipos → decisión y confianza (8.1) → `Detection`.
-- **Prototipos (few-shot)**:
-  - **Clases**: `SMOKE`, `DOORBELL`, `KNOCK`, cada una con la media normalizada de 6 a 10 ejemplos.
-  - **Fondo**: **varios prototipos** (`bg_silence`, `bg_speech`, `bg_tv_music`, `bg_kitchen`), cada uno con 6 a 10 ejemplos. Si gana cualquier fondo → no hay detección.
-  - Se guardan en `data/prototypes.json` (solo embeddings; **nunca audio**) y se cargan al iniciar.
+  3. **Puerta de energía** sobre el **pico en tramas de 50 ms** (un golpe corto no se diluye en los 2 s). Umbral = `max(gateDbfs (−60), ruido de fondo + 10 dB)`; el ruido de fondo se estima continuamente (baja rápido, sube en ~40 s) y nunca cuenta por encima de −45 dBFS. Por debajo → «silencio», no se ejecuta el modelo.
+  4. Normalizar la ventana a −20 dBFS (máx. +30 dB) y remuestrear a 48 kHz con `OfflineAudioContext`.
+  5. **Repetir la ventana hasta 10 s exactos** («repeatpad» del CLAP original: 5 copias de 2 s). Transformers.js 4.3.2 tiene un error en ese relleno y dejaba 2 s de silencio digital.
+  6. Embedding normalizado L2 (`ClapAudioModelWithProjection`).
+  7. Clasificador few-shot → decisión y confianza (8.1) → `Detection`.
+- **Ejemplos (few-shot)**:
+  - **Clases**: `SMOKE`, `DOORBELL`, `KNOCK`; **fondos**: `bg_silence`, `bg_speech`, `bg_tv_music`, `bg_kitchen`. Si gana cualquier fondo → no hay detección.
+  - Se guardan **por grabación** en `data/prototypes.json` (solo embeddings; **nunca audio**) y se cargan al iniciar. Un JSON de otra versión del preprocesado se descarta con aviso en el panel D.
 - **Etiquetas de texto** (respaldo zero-shot, plantilla `"This is a sound of {}."`):
   - `SMOKE`: `"a smoke alarm beeping"`, `"a fire alarm"`
   - `DOORBELL`: `"a doorbell ringing"`, `"ding dong doorbell"`
@@ -295,14 +305,16 @@ Un `CALL` fusionado (voz + gesto en ≤ 3 s) tiene **siempre confianza alta**.
 - **Segmentación con histéresis**:
   - inicio de voz cuando `p ≥ vad.startProb` (0.5);
   - fin cuando `p < vad.endProb` (0.35) durante `vad.endSilenceMs` (500 ms);
-  - pre-roll de `vad.prerollMs` (200 ms);
-  - segmento mínimo `vad.minSpeechMs` (300 ms) y máximo `vad.maxSegmentMs` (4000 ms; si se alcanza, se corta y se envía).
-- El remuestreo a 16 kHz para el VAD se hace en flujo con un filtro paso bajo (media móvil de 3) + interpolación lineal. Es suficiente para el VAD. Para Whisper se remuestrea el **segmento completo** con `OfflineAudioContext`, con mejor calidad.
+  - pre-roll de `vad.prerollMs` (250 ms);
+  - segmento mínimo `vad.minSpeechMs` (200 ms: un «¡Diego!» rápido dura 250-350 ms) y máximo `vad.maxSegmentMs` (4000 ms; si se alcanza, se envía y el siguiente segmento **repite el último segundo** (`vad.overlapMs`) para no partir una palabra).
+- El remuestreo a 16 kHz para el VAD se hace en flujo con un **FIR paso bajo** (sinc con ventana de Blackman, 63 coeficientes, corte a 7,2 kHz) + interpolación lineal. Para Whisper se remuestrea el **segmento completo** con `OfflineAudioContext` y se normaliza a −20 dBFS (máx. +30 dB), porque el micrófono va sin control automático de ganancia.
 - **En modo privacidad el VAD no se ejecuta** (11.1).
 
 ### 9.4 Frases clave con Whisper (worker `asr.worker.js`)
-- **Modelo**: `onnx-community/whisper-base`, `device: "webgpu"`, `dtype: { encoder_model: "fp32", decoder_model_merged: "q4" }`. Opción de mejora si sobra margen: `whisper-small`.
-- Llamada: `asr(segment16k, { language: "spanish", task: "transcribe" })`. **Fijar siempre el idioma.**
+- **Modelo**: `onnx-community/whisper-base`, `device: "wasm"` (la GPU es de CLAP), `dtype: { encoder_model: "fp32", decoder_model_merged: "q8" }`. q8 pesa 54 MB y es más preciso que q4 (124 MB, porque deja la tabla de vocabulario en fp32). Opción de mejora si sobra margen: `whisper-small`.
+- Va en el mismo worker que el VAD (`voice.worker.js`). Por cada segmento, **una sola pasada del codificador**, reutilizada en:
+  1. **Transcripción con prompt inicial** (`<|startofprev|> Hola, Diego. Oye, Diego. Hey, Diego.` + `<|startoftranscript|><|es|><|transcribe|><|notimestamps|>`). **Idioma siempre fijado.** En el banco de pruebas, «oladiago» pasa a «Hola, Diego.» y «oi, Diego» a «Oye, Diego.»; con ruido y pitidos no aparece «Diego».
+  2. **Puntuación forzada sin prompt** en una sola pasada del decodificador (en lote) para la verificación acústica de 8.2.
 - Si el worker está ocupado, el segmento nuevo **sustituye** al pendiente (solo se guarda el último).
 - Salida → normalización → reglas de 8.2 → `Detection` de tipo `CALL` con `source: "voice"`.
 - **Privacidad**: el texto **no** se muestra en la interfaz principal. Solo se ve «Voz detectada · sin frase clave» o «Frase clave: “oye diego”». El texto completo solo aparece en el panel `D`.
@@ -558,29 +570,30 @@ Cuatro filas que se actualizan como máximo 4 veces por segundo:
 
 ### 14.1 Panel
 Cajón inferior superpuesto (unos 45 % de la altura, con scroll **interno** permitido), que se abre y cierra con `D`. Cuatro pestañas:
-1. **Medidores**: similitudes de CLAP por clase y fondo (barras, con línea de `θ_c`), dBFS con un deslizador de la puerta, probabilidad del VAD, último texto de Whisper, medidas de gestos en vivo (ángulos PIP por dedo, ángulo con la vertical, separación, pulgar), FPS de la cámara y tiempo por inferencia de cada modelo.
+1. **Medidores**: probabilidades de CLAP por clase y fondo (barras, con línea del umbral de confianza media; ⚠ si el k-NN queda por debajo de su umbral), pico en dBFS y puerta efectiva con un deslizador del mínimo, probabilidad del VAD, último texto de Whisper con su decisión y puntuaciones acústicas (lp «diego», p(sin voz), mejor frase), medidas de gestos en vivo (ángulos PIP por dedo, ángulo con la vertical, separación, pulgar), FPS de la cámara y tiempo por inferencia de cada modelo.
 2. **Simular**: botones `SMOKE`, `DOORBELL`, `KNOCK`, `CALL voz`, `CALL gesto`, `Tijera` y un selector de confianza. Emiten `Detection` al bus exactamente igual que los detectores reales.
-3. **Calibración few-shot**: selector de clase (incluidos los fondos) · botón «● Grabar ejemplo (2 s)» · contador por clase · «Recalcular prototipos» · «Guardar JSON» / «Cargar JSON» · tabla de evaluación (clase real frente a predicha) con «Grabar y evaluar».
+3. **Calibración few-shot**: selector de clase (incluidos los fondos) · botón «● Grabar ejemplo (4 s)» · tabla por clase (grabaciones, ventanas, umbral k-NN, acierto en validación cruzada) · «Validación cruzada» con matriz de confusión · «Guardar JSON» / «Cargar JSON» · tabla de evaluación (clase real frente a predicha) con «Grabar y evaluar (4 s)».
 4. **Registro**: tabla con `t, fuente, tipo, score, confianza, decisión, motivo, nivel, latencia_ms` y botón «Exportar CSV».
 - Casilla «Sonido de vibración (solo con auriculares)», desmarcada por defecto.
 
 ### 14.2 Grabación de ejemplos (hacerla en la sala real con el micrófono de la demo)
-| Clase | Ejemplos | Cómo |
-|---|---|---|
-| `SMOKE` | 8 | Reproducir pitidos de alarma de humo desde el móvil (Freesound / ESC-50) a 1 m y a 3 m, con volumen medio y alto |
-| `DOORBELL` | 8 | Al menos 2 timbres distintos (ding-dong y zumbador), a varias distancias |
-| `KNOCK` | 8 | Golpes en la puerta (toc, toc, toc) con los nudillos, fuertes y suaves, en las puertas de la casa |
-| `bg_silence` | 6 | Sala en silencio |
-| `bg_speech` | 8 | Conversación normal del equipo, incluido «Diego» dicho en frases (¡que no se confunda con un sonido!) |
-| `bg_tv_music` | 6 | TV o música de fondo |
-| `bg_kitchen` | 6 | Ruidos domésticos: cubiertos, puerta, pasos, teclado |
+Cada grabación dura **4 s** y se trocea en ventanas de 2 s cada 0,25 s, como las ve el bucle en vivo. De un sonido objetivo se guardan hasta 6 ventanas que contienen su parte fuerte; de un fondo, 4. Si en la sesión ya se grabó algún fondo (salvo silencio), cada grabación objetivo añade 4 copias **mezcladas con ese fondo** a 10 y 3 dB de SNR. Por eso **los fondos se graban primero**. El audio solo se usa en memoria; se guardan los embeddings.
 
-### 14.3 Calibración de umbrales `θ_c`
-1. Grabar **10 clips nuevos** por clase (distintos de los ejemplos) y 3 minutos de fondo natural.
-2. Con la pestaña de medidores, anotar `s₁` en cada clip positivo y el máximo `s_c` durante el fondo.
-3. Elegir `θ_c` tal que **≥ 90 %** de los positivos quede por encima y **≤ 5 %** de las ventanas de fondo lo superen. Para `SMOKE`, priorizar no perder ninguna alarma: **100 %** de los positivos por encima, aunque haya algo más de fondo.
-4. Escribir los valores en `config.js` y anotarlos en `docs/fallos.md`.
-5. La misma idea con la puerta de energía `gateDbfs` (el ruido de la sala debe quedar por debajo) y con los ángulos de los gestos (medir 10 tijeras y 10 palmas de 3 personas distintas).
+| Orden | Clase | Grabaciones | Cómo |
+|---|---|---|---|
+| 1 | `bg_silence` | 3 | Sala en silencio |
+| 2 | `bg_speech` | 4 | Conversación normal, incluido «Diego» dicho en frases (¡que no se confunda con un sonido!) |
+| 3 | `bg_tv_music` | 3 | TV o música de fondo |
+| 4 | `bg_kitchen` | 3 | Ruidos domésticos: cubiertos, puerta, pasos, teclado |
+| 5 | `DOORBELL` | 5 | Al menos 2 timbres distintos (ding-dong y zumbador), a varias distancias |
+| 6 | `KNOCK` | 5 | Golpes en la puerta (toc, toc, toc) con los nudillos, fuertes y suaves |
+| 7 | `SMOKE` | 5 | Pitidos de alarma de humo desde el móvil (Freesound / ESC-50) a 1 m y a 3 m, con volumen medio y alto |
+
+### 14.3 Calibración
+1. Pulsar **«Validación cruzada»**: cada grabación se clasifica con un modelo entrenado sin ella. Objetivo: **≥ 90 %** por clase (100 % en `SMOKE`). La matriz de confusión dice con qué se confunde cada clase; la solución es **grabar más ejemplos variados** de las dos clases que se confunden, no tocar números.
+2. Comprobar en la sala con «Grabar y evaluar (4 s)»: 10 pruebas nuevas por clase y un par de minutos de fondo natural sin falsas alarmas.
+3. Solo si hace falta, ajustar `CONFIG.clap.fewShot` (`pLow`/`pMedium`/`pHigh`) y anotarlo en `docs/fallos.md`.
+4. La puerta es adaptativa; el deslizador solo fija su mínimo. Los ángulos de los gestos se calibran como antes (10 tijeras y 10 palmas de 3 personas distintas).
 
 ---
 
@@ -733,6 +746,8 @@ Con el reloj emulado se comprueba con tres criterios, que se documentan en la en
 ---
 
 ## Apéndice A · `config.js` completo (valores de partida)
+
+> Son los valores **de partida del 8-dic**. Los vigentes, con el motivo de cada cambio, están en `js/config.js` (fuente de verdad) y en `docs/fallos.md`.
 
 ```js
 // js/config.js · Todos los umbrales del sistema. Cambiar aquí, nunca en el código.
