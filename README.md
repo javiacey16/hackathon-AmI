@@ -4,7 +4,7 @@ Hackathon de Inteligencia Ambiental (MUIAA, UC3M) · Perfil 1: persona sorda o c
 
 **Equipo**: Javier Aceituno (Percepción) · Daniel Martin (Interacción) · Alvaro Espinoza (Pruebas) · Integración: todos.
 
-Diego es sordo. Cuando suena la **alarma de humo**, el **timbre** o el **microondas**, o cuando alguien dice
+Diego es sordo. Cuando suena la **alarma de humo**, el **timbre** o **llaman a la puerta** (toc, toc, toc), o cuando alguien dice
 **«Hey/Oye Diego»** o **levanta la palma abierta**, su reloj (emulado en la página) **vibra con un patrón según la urgencia**
 y muestra **icono, palabra y confianza**. Si el estímulo se repite, la urgencia sube (Aviso → Moderado → Alarma);
 voz + gesto en menos de 3 s se **fusionan**. Con la **tijera vertical 2 s** se activa el **modo privacidad**

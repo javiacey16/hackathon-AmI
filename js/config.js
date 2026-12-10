@@ -11,9 +11,9 @@ export const CONFIG = {
   eventTypes: {
     SMOKE:     { initialLevel: 3, maxLevel: 3, icon: "🔥", title: "Alarma de humo", expires: false, privacyAllowed: true,  userCanDisable: false },
     DOORBELL:  { initialLevel: 2, maxLevel: 3, icon: "🔔", title: "Timbre",          expires: true,  privacyAllowed: false, userCanDisable: true },
-    MICROWAVE: { initialLevel: 1, maxLevel: 1, icon: "🍽️", title: "Microondas",      expires: true,  privacyAllowed: false, userCanDisable: true },
+    KNOCK:     { initialLevel: 2, maxLevel: 3, icon: "🚪", title: "Llaman a la puerta", expires: true,  privacyAllowed: false, userCanDisable: true },
     CALL:      { initialLevel: 1, maxLevel: 3, icon: { voice: "🗣️", gesture: "✋", "voice+gesture": "🙋" },
-                 title: "Te llaman", expires: true, privacyAllowed: "gestureOnly", userCanDisable: true },
+                 title: "Te llaman", expires: true, privacyAllowed: false, userCanDisable: true },
   },
 
   escalation: { minRepeatGapMs: 2000, windowMs: 30000 },
@@ -37,7 +37,7 @@ export const CONFIG = {
     // Normalización de volumen antes de CLAP: su log-mel en dB no se normaliza y un timbre a -50 dBFS
     // se parece más a «silencio» que a sí mismo a -20 dBFS. Se lleva la ventana a ~-20 dBFS (máx. +30 dB).
     normalize: { targetDbfs: -20, maxGainDb: 30 },
-    theta: { SMOKE: 0.75, DOORBELL: 0.75, MICROWAVE: 0.75 }, // calibrar
+    theta: { SMOKE: 0.75, DOORBELL: 0.75, KNOCK: 0.75 }, // calibrar
     lowBand: 0.05, minMargin: 0.03, highDelta: 0.07, highMargin: 0.06,
     // Zero-shot: el fondo puntúa con su MEJOR etiqueta (la media de «silencio»+«música»+… lo diluía).
     // bgMargin: distancia mínima al fondo para considerar el sonido; mediumBgMargin: para confianza media.
@@ -45,7 +45,7 @@ export const CONFIG = {
     labels: {
       SMOKE:     ["a smoke alarm beeping", "a fire alarm"],
       DOORBELL:  ["a doorbell ringing", "ding dong doorbell"],
-      MICROWAVE: ["a microwave oven beeping", "kitchen appliance beep"],
+      KNOCK:     ["knocking on a door", "knock knock on a wooden door"],
       BACKGROUND:["people talking", "silence", "television", "music"],
     },
     backgroundClasses: ["bg_silence", "bg_speech", "bg_tv_music", "bg_kitchen"],

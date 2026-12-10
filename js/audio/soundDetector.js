@@ -5,10 +5,10 @@ import { bus, detection, now } from "../core/bus.js";
 import * as mic from "./mic.js";
 import { resampleOffline } from "./resample.js";
 
-export const TARGETS = ["SMOKE", "DOORBELL", "MICROWAVE"];
+export const TARGETS = ["SMOKE", "DOORBELL", "KNOCK"];
 export const ALL_CLASSES = [...TARGETS, ...CONFIG.clap.backgroundClasses];
 export const CLASS_NAMES = {
-  SMOKE: "Alarma de humo", DOORBELL: "Timbre", MICROWAVE: "Microondas",
+  SMOKE: "Alarma de humo", DOORBELL: "Timbre", KNOCK: "Llaman a la puerta",
   bg_silence: "Fondo · silencio", bg_speech: "Fondo · conversación", bg_tv_music: "Fondo · TV o música",
   bg_kitchen: "Fondo · ruidos de casa", bg_text: "Fondo (texto)",
 };

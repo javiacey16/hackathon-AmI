@@ -15,7 +15,7 @@
 |---|---|---|
 | θ SMOKE | … | 100 % positivos ≥ θ; fondo … % |
 | θ DOORBELL | … | ≥ 90 % positivos; ≤ 5 % ventanas de fondo |
-| θ MICROWAVE | … | ≥ 90 % positivos; ≤ 5 % ventanas de fondo |
+| θ KNOCK | … | ≥ 90 % positivos; ≤ 5 % ventanas de fondo |
 | gateDbfs | … | Ruido de la sala por debajo |
 | Ángulos de gestos | … | 10 tijeras y 10 palmas de 3 personas |
 

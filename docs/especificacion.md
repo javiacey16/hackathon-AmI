@@ -46,9 +46,9 @@
 
 **Necesidad (de la ficha de perfil).** *¿Cómo podríamos ayudar a Diego a enterarse de los sonidos de alerta que ha elegido y de si alguien le está llamando cuando está de espaldas o distraído?*
 
-**Qué hace el sistema.** Cuando suena la **alarma de humo**, el **timbre** o el **microondas**, o cuando alguien dice **«Hey Diego» / «Oye Diego» / «Diego»** o **levanta la palma abierta**, el reloj **vibra con un patrón según la urgencia** y muestra **icono, palabra y confianza (baja/media/alta)**. Si el estímulo se repite, la urgencia **sube** (Aviso → Moderado → Alarma). Si la llamada llega a la vez por voz y por gesto, las dos señales se **fusionan** y el evento entra con más urgencia y confianza alta.
+**Qué hace el sistema.** Cuando suena la **alarma de humo**, el **timbre** o **llaman a la puerta**, o cuando alguien dice **«Hey Diego» / «Oye Diego» / «Diego»** o **levanta la palma abierta**, el reloj **vibra con un patrón según la urgencia** y muestra **icono, palabra y confianza (baja/media/alta)**. Si el estímulo se repite, la urgencia **sube** (Aviso → Moderado → Alarma). Si la llamada llega a la vez por voz y por gesto, las dos señales se **fusionan** y el evento entra con más urgencia y confianza alta.
 
-Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertical** durante 2 s. Ese modo apaga la escucha de voz y los avisos de sonido no críticos, pero **la alarma de humo nunca se silencia**.
+Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertical** durante 2 s. Ese modo apaga la escucha de voz, los avisos de sonido no críticos y las llamadas por gesto, pero **la alarma de humo nunca se silencia**.
 
 **Todo ocurre en el navegador.** Ningún dato de cámara ni de micrófono sale del dispositivo y no se guarda audio ni vídeo.
 
@@ -73,7 +73,7 @@ Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertica
 ## 3. Alcance, fuera de alcance y limitaciones conocidas
 
 ### 3.1 Dentro del alcance (todo se implementa el 8-dic)
-- Detección de 3 clases de sonido: **alarma de humo/incendio** (una sola clase), **timbre**, **pitido de microondas/horno**. Más una clase **fondo** compuesta (silencio, conversación, TV o música).
+- Detección de 3 clases de sonido: **alarma de humo/incendio** (una sola clase), **timbre**, **golpes en la puerta (toc, toc, toc)**. Más una clase **fondo** compuesta (silencio, conversación, TV o música).
 - Detección de las frases **«Hey Diego»**, **«Oye Diego»** y **«Diego»**.
 - Gesto de **llamada**: palma abierta y levantada (cualquier mano), mantenida 1 s.
 - Gesto de **tijera vertical** (cualquier mano), mantenido 2 s: activa o desactiva el **modo privacidad**.
@@ -114,7 +114,7 @@ Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertica
 | E1 | Suena la **alarma de humo** mientras Diego está de espaldas | **ALARMA** inmediata: vibración cada 0,5 s, pantalla roja «🔥 Alarma de humo · Confianza alta». No caduca; requiere «Visto». Funciona **aunque esté en modo privacidad** |
 | E2 | Tocan el **timbre** una vez | **MODERADO**: vibración cada 1,5 s, «🔔 Timbre» |
 | E3 | Tocan el timbre otra vez (≥ 2 s después del primero y ≤ 30 s) | Sube a **ALARMA** |
-| E4 | **Pita el microondas** | **AVISO**: vibración cada 3 s, «🍽️ Microondas». No escala |
+| E4 | **Llaman a la puerta** (toc, toc, toc) | **MODERADO**: vibración cada 1,5 s, «🚪 Llaman a la puerta». Si vuelven a llamar, sube a **ALARMA** |
 | E5 | Alguien dice **«Oye Diego»** | **AVISO**: «🗣️ Te llaman (voz)» |
 | E6 | Lo repite al rato (≥ 2 s) y otra vez | AVISO → **MODERADO** → **ALARMA** |
 | E7 | Alguien **levanta la palma** 1 s y dice «Diego» en menos de 3 s | Fusión: **MODERADO**, «🙋 Te llaman (voz + gesto) · Confianza alta» |
@@ -122,7 +122,7 @@ Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertica
 | E9 | En modo privacidad suena el timbre o alguien dice «Diego» | No se avisa (voz apagada; timbre filtrado). La alarma de humo **sí** se avisa |
 | E10 | Conversación normal en la sala con gestos, risas y la TV encendida | **Ningún aviso**. Como mucho, entradas «baja» en el historial |
 | E11 | Diego pulsa **«No era»** en un aviso de timbre | Se detiene la vibración, se registra como falso positivo y el timbre se ignora 10 s |
-| E12 | Nadie atiende un aviso de microondas | A los 30 s sin nuevo estímulo caduca. El reloj muestra el contador «1 aviso no atendido» |
+| E12 | Nadie atiende un aviso de llamada a la puerta | A los 30 s sin nuevo estímulo caduca. El reloj muestra el contador «1 aviso no atendido» |
 
 ---
 
@@ -132,8 +132,8 @@ Diego puede activar un **modo privacidad** haciendo el gesto de **tijera vertica
 |---|---|---|---|---|---|---|---|---|
 | `SMOKE` | CLAP | Clase «alarma de humo/incendio» | ALARMA (3) | 3 | 🔥 | «Alarma de humo» | **Sí, siempre** | **No** |
 | `DOORBELL` | CLAP | Clase «timbre» | MODERADO (2) | 3 | 🔔 | «Timbre» | No | Sí |
-| `MICROWAVE` | CLAP | Clase «microondas/horno» | AVISO (1) | 1 | 🍽️ | «Microondas» | No | Sí |
-| `CALL` | Whisper **y/o** gesto palma | «Hey/Oye Diego», «Diego», o palma 1 s | AVISO (1) | 3 | 🗣️ voz · ✋ gesto · 🙋 ambos | «Te llaman (voz / gesto / voz + gesto)» | Solo por **gesto** (la voz está apagada) | Sí |
+| `KNOCK` | CLAP | Clase «golpes en la puerta» | MODERADO (2) | 3 | 🚪 | «Llaman a la puerta» | No | Sí |
+| `CALL` | Whisper **y/o** gesto palma | «Hey/Oye Diego», «Diego», o palma 1 s | AVISO (1) | 3 | 🗣️ voz · ✋ gesto · 🙋 ambos | «Te llaman (voz / gesto / voz + gesto)» | No (voz y gesto se omiten; queda constancia en el historial) | Sí |
 | `PRIVACY_TOGGLE` | Gesto tijera | Tijera vertical 2 s | n/a (vibración única de confirmación) | n/a | 🔒 / 🎤 | «Privacidad activada / desactivada» | n/a | n/a |
 
 > **Por qué un solo `SMOKE`.** La alarma de incendio y la del detector de humo son el mismo patrón de pitidos agudos repetidos: CLAP no las distingue de forma fiable y además tienen la misma urgencia.
@@ -278,13 +278,13 @@ Un `CALL` fusionado (voz + gesto en ≤ 3 s) tiene **siempre confianza alta**.
   5. Embedding normalizado L2 (`ClapAudioModelWithProjection`).
   6. Similitud con todos los prototipos → decisión y confianza (8.1) → `Detection`.
 - **Prototipos (few-shot)**:
-  - **Clases**: `SMOKE`, `DOORBELL`, `MICROWAVE`, cada una con la media normalizada de 6 a 10 ejemplos.
+  - **Clases**: `SMOKE`, `DOORBELL`, `KNOCK`, cada una con la media normalizada de 6 a 10 ejemplos.
   - **Fondo**: **varios prototipos** (`bg_silence`, `bg_speech`, `bg_tv_music`, `bg_kitchen`), cada uno con 6 a 10 ejemplos. Si gana cualquier fondo → no hay detección.
   - Se guardan en `data/prototypes.json` (solo embeddings; **nunca audio**) y se cargan al iniciar.
 - **Etiquetas de texto** (respaldo zero-shot, plantilla `"This is a sound of {}."`):
   - `SMOKE`: `"a smoke alarm beeping"`, `"a fire alarm"`
   - `DOORBELL`: `"a doorbell ringing"`, `"ding dong doorbell"`
-  - `MICROWAVE`: `"a microwave oven beeping"`, `"kitchen appliance beep"`
+  - `KNOCK`: `"knocking on a door"`, `"knock knock on a wooden door"`
   - Fondo: `"people talking"`, `"silence"`, `"television"`, `"music"`
   - Embedding de la clase = media normalizada de sus frases.
 - **Filtro de preferencias y privacidad** (sección 11), aplicado **después** de clasificar y antes de emitir la `Detection`.
@@ -367,12 +367,12 @@ Se evalúa cada mano detectada y el gesto vale si **alguna** lo cumple. Los dete
 |---|---|---|
 | VAD + Whisper («Diego») | Activo | **Apagado** (no se procesa voz) |
 | CLAP | Todas las clases elegidas | **Solo `SMOKE`** (las demás se descartan sin registrar) |
-| Gesto palma (llamada) | Activo | **Activo** (la cámara no capta voz; una persona en la sala sigue pudiendo llamar a Diego con la mano) |
+| Gesto palma (llamada) | Activo | **Omitido**: no avisa; el historial muestra «omitido · modo privacidad» |
 | Gesto tijera | Activo | Activo (para salir) |
 | Reloj | 🎤 «Escuchando» | 🔒 «Privacidad: solo alarma de humo» (permanente en la barra de estado del reloj) |
 
 - Se puede **deshacer** repitiendo la tijera o pulsando el icono 🔒 del reloj.
-- Al activar la privacidad, los eventos `CALL` de voz, `DOORBELL` y `MICROWAVE` activos **siguen** hasta «Visto» o caducidad; no se borran.
+- Al activar la privacidad, los eventos `CALL` de voz, `DOORBELL` y `KNOCK` activos **siguen** hasta «Visto» o caducidad; no se borran.
 
 ### 11.2 Cuándo el sistema decide **no** actuar
 1. Confianza **baja** (salvo `SMOKE`, 8.1).
@@ -385,7 +385,7 @@ Se evalúa cada mano detectada y el gesto vale si **alguna** lo cumple. Los dete
 Todas estas decisiones se registran en el **log** (con motivo) para el panel `D` y la página de fallos.
 
 ### 11.3 Preferencias de Diego
-Casillas en el panel derecho: «Timbre», «Microondas», «Llamadas (voz)», «Llamadas (gesto)». **«Alarma de humo» aparece marcada y bloqueada**, con la nota «siempre activa por seguridad». Se guardan en `localStorage` dentro de `try/catch`.
+Casillas en el panel derecho: «Timbre», «Llaman a la puerta», «Llamadas (voz)», «Llamadas (gesto)». **«Alarma de humo» aparece marcada y bloqueada**, con la nota «siempre activa por seguridad». Se guardan en `localStorage` dentro de `try/catch`.
 
 ---
 
@@ -523,7 +523,7 @@ Contraste AA en todos los textos. El nivel nunca se comunica solo con color: sie
 │ LO QUE PERCIBE EL SISTEMA  │      │Conf. alta │       ├───────────────────────┤
 │ 🎚 Nivel micro ▮▮▮▮▯ -32 dB│      │[Visto][No era]    │ SONIDOS QUE QUIERO     │
 │ 🔊 Sonido: timbre · alta   │      ╰───────────╯       │ ☑ Alarma de humo 🔒    │
-│ 🗣 Voz: sin frase clave    │   Leyenda: ● Aviso 3 s   │ ☑ Timbre ☑ Microondas  │
+│ 🗣 Voz: sin frase clave    │   Leyenda: ● Aviso 3 s   │ ☑ Timbre ☑ Puerta  │
 │ ✋ Gesto: palma 0,6/1,0 s  │   ● Moderado 1,5 s ● Alarma 0,5 s │ ☑ Llamadas voz ☑ gesto│
 ├────────────────────────────┴─────────────────────────┴───────────────────────┤
 │ 🔒 Todo se procesa en este navegador · FPS 30 · latencia aviso 420 ms · D = pruebas │ 28 px
@@ -559,7 +559,7 @@ Cuatro filas que se actualizan como máximo 4 veces por segundo:
 ### 14.1 Panel
 Cajón inferior superpuesto (unos 45 % de la altura, con scroll **interno** permitido), que se abre y cierra con `D`. Cuatro pestañas:
 1. **Medidores**: similitudes de CLAP por clase y fondo (barras, con línea de `θ_c`), dBFS con un deslizador de la puerta, probabilidad del VAD, último texto de Whisper, medidas de gestos en vivo (ángulos PIP por dedo, ángulo con la vertical, separación, pulgar), FPS de la cámara y tiempo por inferencia de cada modelo.
-2. **Simular**: botones `SMOKE`, `DOORBELL`, `MICROWAVE`, `CALL voz`, `CALL gesto`, `Tijera` y un selector de confianza. Emiten `Detection` al bus exactamente igual que los detectores reales.
+2. **Simular**: botones `SMOKE`, `DOORBELL`, `KNOCK`, `CALL voz`, `CALL gesto`, `Tijera` y un selector de confianza. Emiten `Detection` al bus exactamente igual que los detectores reales.
 3. **Calibración few-shot**: selector de clase (incluidos los fondos) · botón «● Grabar ejemplo (2 s)» · contador por clase · «Recalcular prototipos» · «Guardar JSON» / «Cargar JSON» · tabla de evaluación (clase real frente a predicha) con «Grabar y evaluar».
 4. **Registro**: tabla con `t, fuente, tipo, score, confianza, decisión, motivo, nivel, latencia_ms` y botón «Exportar CSV».
 - Casilla «Sonido de vibración (solo con auriculares)», desmarcada por defecto.
@@ -569,7 +569,7 @@ Cajón inferior superpuesto (unos 45 % de la altura, con scroll **interno** perm
 |---|---|---|
 | `SMOKE` | 8 | Reproducir pitidos de alarma de humo desde el móvil (Freesound / ESC-50) a 1 m y a 3 m, con volumen medio y alto |
 | `DOORBELL` | 8 | Al menos 2 timbres distintos (ding-dong y zumbador), a varias distancias |
-| `MICROWAVE` | 8 | Pitidos de microondas o del horno |
+| `KNOCK` | 8 | Golpes en la puerta (toc, toc, toc) con los nudillos, fuertes y suaves, en las puertas de la casa |
 | `bg_silence` | 6 | Sala en silencio |
 | `bg_speech` | 8 | Conversación normal del equipo, incluido «Diego» dicho en frases (¡que no se confunda con un sonido!) |
 | `bg_tv_music` | 6 | TV o música de fondo |
@@ -685,7 +685,7 @@ Con el reloj emulado se comprueba con tres criterios, que se documentan en la en
 ### 17.1 Checkpoint, mié 9-dic (vídeo de 1 min en Aula Global, 0,25 puntos)
 | Seg. | Contenido |
 |---|---|
-| 0–8 | «Atendemos a Diego, una persona sorda, para que sepa cuándo suena una alarma, el timbre o el microondas, o cuándo alguien le llama, aunque esté de espaldas.» |
+| 0–8 | «Atendemos a Diego, una persona sorda, para que sepa cuándo suena una alarma, el timbre o los golpes en la puerta, o cuándo alguien le llama, aunque esté de espaldas.» |
 | 8–20 | Timbre real → el reloj vibra en MODERADO; segundo timbre → ALARMA |
 | 20–32 | «Oye Diego» + palma levantada → fusión «voz + gesto», confianza alta |
 | 32–44 | Tijera 2 s (se ve el anillo) → privacidad; se dice «Diego» y no avisa; suena la alarma de humo y **sí** avisa |
@@ -708,7 +708,7 @@ Con el reloj emulado se comprueba con tres criterios, que se documentan en la en
 ## 18. Riesgos y mitigaciones
 | Riesgo | Impacto | Mitigación |
 |---|---|---|
-| CLAP confunde el timbre con el microondas (pitidos) | Aviso de tipo equivocado | Few-shot con ejemplos reales de la sala, `m ≥ 0.03`, persistencia ≥ 2 ventanas. Mostrar la confianza |
+| CLAP confunde los golpes en la puerta con otros golpes de la casa (cajones, pasos, platos) | Aviso de tipo equivocado | Few-shot con ejemplos reales de la sala, `m ≥ 0.03`, persistencia ≥ 2 ventanas. Mostrar la confianza |
 | Whisper inventa texto con ruido | Falsa llamada | VAD con histéresis, segmento mínimo de 300 ms, lista de alucinaciones, «diego» como palabra completa |
 | La TV dice «Diego» | Falsa llamada | Confianza «media» solo con «Diego» sin «hey/oye»; «No era» suprime 10 s; limitación documentada |
 | Carga de 3 modelos + MediaPipe | Latencia o tirones | Workers separados, puerta de energía (CLAP solo con sonido), Whisper solo con voz, descartar si `busy` |
@@ -725,7 +725,7 @@ Con el reloj emulado se comprueba con tres criterios, que se documentan en la en
 |---|---|---|
 | **Percepción** (Javier) | ¿Qué entra al modelo y qué sale? | CLAP: 2 s de audio mono a 48 kHz → embedding de 512 → coseno con prototipos few-shot (clases + fondos) → clase + confianza. Whisper: segmento de voz a 16 kHz del VAD → texto → búsqueda de frase clave. MediaPipe: fotograma → 21 puntos por mano → reglas de ángulos → gesto |
 | **Interacción** (Daniel) | ¿Cómo sabe Diego qué ha entendido el sistema? | El reloj dice qué (icono + palabra), por qué canal (sonido / voz / gesto), con qué confianza y con qué urgencia (patrón de vibración + color + texto). El estado 🎤/🔒 está siempre visible. Visto y No era cierran el ciclo |
-| **Pruebas** (Alvaro) | ¿Cuándo se equivoca y qué pasa entonces? | Timbre frente a microondas, la TV diciendo «Diego» y la «V» de una foto. Defensas: umbral + persistencia + margen, frase con «hey/oye», mantenimiento de 2 s con anillo, «No era» con supresión. Métricas de la sección 16 con sus resultados |
+| **Pruebas** (Alvaro) | ¿Cuándo se equivoca y qué pasa entonces? | Golpes en la puerta frente a otros golpes de la casa, la TV diciendo «Diego» y la «V» de una foto. Defensas: umbral + persistencia + margen, frase con «hey/oye», mantenimiento de 2 s con anillo, «No era» con supresión. Métricas de la sección 16 con sus resultados |
 | Cualquiera | ¿Por qué la alarma de humo no se puede desactivar? | Para una persona sorda, perder una alarma de incendio es el peor fallo posible. Por eso tiene umbral más bajo, no caduca y no le afecta la privacidad |
 | Cualquiera | ¿Dónde está la fusión? | La llamada a Diego: voz y palma en menos de 3 s dan confianza alta y entran en MODERADO |
 | Cualquiera | ¿Cuándo decide no actuar? | Sección 11.2 |
@@ -747,9 +747,9 @@ export const CONFIG = {
   eventTypes: {
     SMOKE:     { initialLevel: 3, maxLevel: 3, icon: "🔥", title: "Alarma de humo", expires: false, privacyAllowed: true,  userCanDisable: false },
     DOORBELL:  { initialLevel: 2, maxLevel: 3, icon: "🔔", title: "Timbre",          expires: true,  privacyAllowed: false, userCanDisable: true },
-    MICROWAVE: { initialLevel: 1, maxLevel: 1, icon: "🍽️", title: "Microondas",      expires: true,  privacyAllowed: false, userCanDisable: true },
+    KNOCK:     { initialLevel: 2, maxLevel: 3, icon: "🚪", title: "Llaman a la puerta", expires: true,  privacyAllowed: false, userCanDisable: true },
     CALL:      { initialLevel: 1, maxLevel: 3, icon: { voice: "🗣️", gesture: "✋", "voice+gesture": "🙋" },
-                 title: "Te llaman", expires: true, privacyAllowed: "gestureOnly", userCanDisable: true },
+                 title: "Te llaman", expires: true, privacyAllowed: false, userCanDisable: true },
   },
 
   escalation: { minRepeatGapMs: 2000, windowMs: 30000 },
@@ -769,13 +769,13 @@ export const CONFIG = {
     windowMs: 2000,
     hopMs: 1000,
     gateDbfs: -45,                       // calibrar
-    theta: { SMOKE: 0.75, DOORBELL: 0.75, MICROWAVE: 0.75 }, // calibrar
+    theta: { SMOKE: 0.75, DOORBELL: 0.75, KNOCK: 0.75 }, // calibrar
     lowBand: 0.05, minMargin: 0.03, highDelta: 0.07, highMargin: 0.06,
     zeroShot: { theta: 0.25, template: "This is a sound of {}." },
     labels: {
       SMOKE:     ["a smoke alarm beeping", "a fire alarm"],
       DOORBELL:  ["a doorbell ringing", "ding dong doorbell"],
-      MICROWAVE: ["a microwave oven beeping", "kitchen appliance beep"],
+      KNOCK:     ["knocking on a door", "knock knock on a wooden door"],
       BACKGROUND:["people talking", "silence", "television", "music"],
     },
     backgroundClasses: ["bg_silence", "bg_speech", "bg_tv_music", "bg_kitchen"],
@@ -827,7 +827,7 @@ export const CONFIG = {
  *   id: string,                // uuid corto
  *   t: number,                 // performance.now() del FIN del estímulo analizado
  *   source: "sound"|"voice"|"gesture"|"sim",
- *   type: "SMOKE"|"DOORBELL"|"MICROWAVE"|"CALL",
+ *   type: "SMOKE"|"DOORBELL"|"KNOCK"|"CALL",
  *   confidence: "baja"|"media"|"alta",
  *   score: number,             // s1 (CLAP), 1/0.66/0.33 (voz), progreso (gesto)
  *   meta?: object              // {margin, windows, text, hand, angles…} solo para log/debug
@@ -851,7 +851,7 @@ export const CONFIG = {
 | `event:update` | eventManager | `{shown: EventState\|null, active: EventState[], missed: number}` | watch, history |
 | `privacy:toggle` | hands (tijera), watch (icono 🔒), debug | `{}` | privacy |
 | `privacy:changed` | privacy | `{on: boolean}` | soundDetector, voiceDetector, watch, perception |
-| `prefs:changed` | preferences | `{DOORBELL:bool, MICROWAVE:bool, CALL_voice:bool, CALL_gesture:bool}` | soundDetector, voiceDetector, hands |
+| `prefs:changed` | preferences | `{DOORBELL:bool, KNOCK:bool, CALL_voice:bool, CALL_gesture:bool}` | soundDetector, voiceDetector, hands |
 | `user:ack` / `user:dismiss` | watch (botones, Espacio, Esc) | `{eventId}` | eventManager, logger |
 | `gesture:progress` | hands | `{gesture:"scissors"\|"palm", progress:0..1, state}` | perception, hands (anillo) |
 | `perception:audio` | mic, soundDetector, voiceDetector | `{dbfs, lastSound, voiceState}` | perception, debug |

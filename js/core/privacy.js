@@ -2,7 +2,7 @@
 import { bus } from "./bus.js";
 
 const PREFS_KEY = "diego-prefs";
-const DEFAULT_PREFS = { DOORBELL: true, MICROWAVE: true, CALL_voice: true, CALL_gesture: true };
+const DEFAULT_PREFS = { DOORBELL: true, KNOCK: true, CALL_voice: true, CALL_gesture: true };
 
 const state = { on: false, prefs: loadPrefs() };
 
@@ -30,7 +30,7 @@ export function filterReason(type, source) {
   if (type === "CALL") {
     const key = source === "voice" ? "CALL_voice" : "CALL_gesture";
     if (!state.prefs[key]) return "desactivado en preferencias";
-    if (state.on && source === "voice") return "privacidad (voz apagada)";
+    if (state.on) return source === "voice" ? "privacidad (voz apagada)" : "privacidad (gesto ignorado)";
     return null;
   }
   if (!state.prefs[type]) return "desactivado en preferencias";

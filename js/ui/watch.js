@@ -124,11 +124,14 @@ export function initWatch() {
 
   el.seen.onclick = ack;
   el.not.onclick = dismiss;
-  el.privacy.onclick = () => bus.emit("privacy:toggle", {});
+  el.privacy.onclick = (e) => { e.currentTarget.blur(); bus.emit("privacy:toggle", {}); };
   el.missed.onclick = () => bus.emit("missed:reset", {});
 
   document.addEventListener("keydown", (e) => {
     if (e.target.closest?.("input, select, textarea")) return;
+    // Espacio y Esc son atajos del reloj: que no «pulsen» de nuevo el último botón con el foco
+    // (p. ej. el 🎤/🔒, que volvería a cambiar la privacidad sin que se note)
+    if (e.code === "Space" && e.target.closest?.("button")) { e.preventDefault(); e.target.blur(); }
     if (e.code === "Space" && st.shown) { e.preventDefault(); ack(); }
     if (e.key === "Escape" && st.shown && document.getElementById("debug").hidden) { e.preventDefault(); dismiss(); }
   });
